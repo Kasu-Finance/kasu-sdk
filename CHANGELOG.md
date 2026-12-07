@@ -16,6 +16,9 @@ The kasu-contracts 2026-11 upgrade (live on Base, XDC AUDD and XDC USDC).
   and `getAvailableKsuBonus` read the old token, and an app approving or
   signing a permit for `contracts.KSUToken` before `lockKSUTokens` /
   `lockKSUWithPermit` targeted a token the locking contract no longer pulls.
+  This fixes only apps that take addresses from `CHAIN_CONFIGS`; apps that
+  pass their own address book (kasu-ui, kasu-app-admin) must change their
+  own KSU token address to KASU as well.
 - **`kasu.loyalty.getStatus` counts the rKSU the contract counts.** The
   upgraded `UserManager._userLoyaltyLevel` reads
   `KSULocking.rKSUBalanceAt(user, T)` — the rKSU held just before the current
@@ -26,6 +29,8 @@ The kasu-contracts 2026-11 upgrade (live on Base, XDC AUDD and XDC USDC).
   reads the same balance at the same block; a small multicall reads the epoch
   schedule first, and the main call is redone once if an epoch boundary falls
   between them.
+  Inside the clearing window, show `levelRksu` beside `lockedValueUsd`: the
+  "additional" figures are based on the rKSU held now (`rKsu`).
 - **Domain `loyalty.ts`**: `loyaltyLevelOf` returns 0 and `requiredRksuFor`
   returns `null` at an unusable price, as the contract now does (before: a
   price of 0 still met thresholds of 0, and any rKSU with nothing lent was the
