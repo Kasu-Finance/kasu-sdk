@@ -35,6 +35,8 @@ export type TrancheInfoStructOutput = [string, string] & {
 
 export interface ISystemVariablesAbiInterface extends utils.Interface {
   functions: {
+    "clearPoolPerformanceFee(address)": FunctionFragment;
+    "clearTranchePerformanceFee(address)": FunctionFragment;
     "clearingPeriodLength()": FunctionFragment;
     "currentEpochNumber()": FunctionFragment;
     "currentRequestEpoch()": FunctionFragment;
@@ -51,7 +53,14 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
     "maxTrancheInterestRate()": FunctionFragment;
     "minTrancheCountPerLendingPool()": FunctionFragment;
     "nextEpochStartTimestamp()": FunctionFragment;
+    "pendingPerformanceFee()": FunctionFragment;
+    "pendingPoolPerformanceFee(address)": FunctionFragment;
+    "pendingTranchePerformanceFee(address)": FunctionFragment;
     "performanceFee()": FunctionFragment;
+    "performanceFeeAt(uint256)": FunctionFragment;
+    "performanceFeeFor(address,address)": FunctionFragment;
+    "performanceFeeForEpoch(address,address,uint256)": FunctionFragment;
+    "poolPerformanceFeeAt(address,uint256)": FunctionFragment;
     "priceUpdateEpoch()": FunctionFragment;
     "protocolFeeReceiver()": FunctionFragment;
     "setDefaultTrancheInterestChangeEpochDelay(uint256)": FunctionFragment;
@@ -59,15 +68,20 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
     "setLoyaltyThresholds(uint256[])": FunctionFragment;
     "setMaxTrancheInterestRate(uint256)": FunctionFragment;
     "setPerformanceFee(uint256)": FunctionFragment;
+    "setPoolPerformanceFee(address,uint256)": FunctionFragment;
     "setProtocolFeeReceiver(address)": FunctionFragment;
+    "setTranchePerformanceFee(address,uint256)": FunctionFragment;
     "setUserCanOnlyDepositToJuniorTrancheWhenHeHasRKSU(bool)": FunctionFragment;
-    "trancheNameInfo(uint256)": FunctionFragment;
+    "trancheNameInfo(uint256,uint256)": FunctionFragment;
+    "tranchePerformanceFeeAt(address,uint256)": FunctionFragment;
     "updateKsuEpochTokenPrice()": FunctionFragment;
     "userCanOnlyDepositToJuniorTrancheWhenHeHasRKSU()": FunctionFragment;
   };
 
   getFunction(
     nameOrSignatureOrTopic:
+      | "clearPoolPerformanceFee"
+      | "clearTranchePerformanceFee"
       | "clearingPeriodLength"
       | "currentEpochNumber"
       | "currentRequestEpoch"
@@ -84,7 +98,14 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
       | "maxTrancheInterestRate"
       | "minTrancheCountPerLendingPool"
       | "nextEpochStartTimestamp"
+      | "pendingPerformanceFee"
+      | "pendingPoolPerformanceFee"
+      | "pendingTranchePerformanceFee"
       | "performanceFee"
+      | "performanceFeeAt"
+      | "performanceFeeFor"
+      | "performanceFeeForEpoch"
+      | "poolPerformanceFeeAt"
       | "priceUpdateEpoch"
       | "protocolFeeReceiver"
       | "setDefaultTrancheInterestChangeEpochDelay"
@@ -92,13 +113,24 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
       | "setLoyaltyThresholds"
       | "setMaxTrancheInterestRate"
       | "setPerformanceFee"
+      | "setPoolPerformanceFee"
       | "setProtocolFeeReceiver"
+      | "setTranchePerformanceFee"
       | "setUserCanOnlyDepositToJuniorTrancheWhenHeHasRKSU"
       | "trancheNameInfo"
+      | "tranchePerformanceFeeAt"
       | "updateKsuEpochTokenPrice"
       | "userCanOnlyDepositToJuniorTrancheWhenHeHasRKSU"
   ): FunctionFragment;
 
+  encodeFunctionData(
+    functionFragment: "clearPoolPerformanceFee",
+    values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "clearTranchePerformanceFee",
+    values: [string]
+  ): string;
   encodeFunctionData(
     functionFragment: "clearingPeriodLength",
     values?: undefined
@@ -161,8 +193,36 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
     values?: undefined
   ): string;
   encodeFunctionData(
+    functionFragment: "pendingPerformanceFee",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "pendingPoolPerformanceFee",
+    values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "pendingTranchePerformanceFee",
+    values: [string]
+  ): string;
+  encodeFunctionData(
     functionFragment: "performanceFee",
     values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "performanceFeeAt",
+    values: [BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "performanceFeeFor",
+    values: [string, string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "performanceFeeForEpoch",
+    values: [string, string, BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "poolPerformanceFeeAt",
+    values: [string, BigNumberish]
   ): string;
   encodeFunctionData(
     functionFragment: "priceUpdateEpoch",
@@ -193,8 +253,16 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
     values: [BigNumberish]
   ): string;
   encodeFunctionData(
+    functionFragment: "setPoolPerformanceFee",
+    values: [string, BigNumberish]
+  ): string;
+  encodeFunctionData(
     functionFragment: "setProtocolFeeReceiver",
     values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "setTranchePerformanceFee",
+    values: [string, BigNumberish]
   ): string;
   encodeFunctionData(
     functionFragment: "setUserCanOnlyDepositToJuniorTrancheWhenHeHasRKSU",
@@ -202,7 +270,11 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
   ): string;
   encodeFunctionData(
     functionFragment: "trancheNameInfo",
-    values: [BigNumberish]
+    values: [BigNumberish, BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "tranchePerformanceFeeAt",
+    values: [string, BigNumberish]
   ): string;
   encodeFunctionData(
     functionFragment: "updateKsuEpochTokenPrice",
@@ -213,6 +285,14 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
     values?: undefined
   ): string;
 
+  decodeFunctionResult(
+    functionFragment: "clearPoolPerformanceFee",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "clearTranchePerformanceFee",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "clearingPeriodLength",
     data: BytesLike
@@ -275,7 +355,35 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "pendingPerformanceFee",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "pendingPoolPerformanceFee",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "pendingTranchePerformanceFee",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "performanceFee",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "performanceFeeAt",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "performanceFeeFor",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "performanceFeeForEpoch",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "poolPerformanceFeeAt",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -307,7 +415,15 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "setPoolPerformanceFee",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "setProtocolFeeReceiver",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "setTranchePerformanceFee",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -316,6 +432,10 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
   ): Result;
   decodeFunctionResult(
     functionFragment: "trancheNameInfo",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "tranchePerformanceFeeAt",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -328,13 +448,63 @@ export interface ISystemVariablesAbiInterface extends utils.Interface {
   ): Result;
 
   events: {
+    "DefaultTrancheInterestChangeEpochDelayUpdated(uint256)": EventFragment;
+    "FeeRatesUpdated(uint256,uint256)": EventFragment;
     "KsuTokenPriceUpdated(uint256,uint256)": EventFragment;
+    "LoyaltyThresholdsUpdated(uint256[])": EventFragment;
+    "MaxTrancheInterestRateUpdated(uint256)": EventFragment;
+    "PerformanceFeeScheduled(uint256,uint256)": EventFragment;
     "PerformanceFeeUpdated(uint256)": EventFragment;
+    "PoolPerformanceFeeScheduled(address,uint256,bool,uint256)": EventFragment;
+    "ProtocolFeeReceiverUpdated(address)": EventFragment;
+    "TranchePerformanceFeeScheduled(address,uint256,bool,uint256)": EventFragment;
+    "UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdated(bool)": EventFragment;
   };
 
+  getEvent(
+    nameOrSignatureOrTopic: "DefaultTrancheInterestChangeEpochDelayUpdated"
+  ): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "FeeRatesUpdated"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "KsuTokenPriceUpdated"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "LoyaltyThresholdsUpdated"): EventFragment;
+  getEvent(
+    nameOrSignatureOrTopic: "MaxTrancheInterestRateUpdated"
+  ): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "PerformanceFeeScheduled"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "PerformanceFeeUpdated"): EventFragment;
+  getEvent(
+    nameOrSignatureOrTopic: "PoolPerformanceFeeScheduled"
+  ): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "ProtocolFeeReceiverUpdated"): EventFragment;
+  getEvent(
+    nameOrSignatureOrTopic: "TranchePerformanceFeeScheduled"
+  ): EventFragment;
+  getEvent(
+    nameOrSignatureOrTopic: "UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdated"
+  ): EventFragment;
 }
+
+export interface DefaultTrancheInterestChangeEpochDelayUpdatedEventObject {
+  defaultTrancheInterestChangeEpochDelay: BigNumber;
+}
+export type DefaultTrancheInterestChangeEpochDelayUpdatedEvent = TypedEvent<
+  [BigNumber],
+  DefaultTrancheInterestChangeEpochDelayUpdatedEventObject
+>;
+
+export type DefaultTrancheInterestChangeEpochDelayUpdatedEventFilter =
+  TypedEventFilter<DefaultTrancheInterestChangeEpochDelayUpdatedEvent>;
+
+export interface FeeRatesUpdatedEventObject {
+  ecosystemFeeRate: BigNumber;
+  protocolFeeRate: BigNumber;
+}
+export type FeeRatesUpdatedEvent = TypedEvent<
+  [BigNumber, BigNumber],
+  FeeRatesUpdatedEventObject
+>;
+
+export type FeeRatesUpdatedEventFilter = TypedEventFilter<FeeRatesUpdatedEvent>;
 
 export interface KsuTokenPriceUpdatedEventObject {
   epoch: BigNumber;
@@ -348,6 +518,40 @@ export type KsuTokenPriceUpdatedEvent = TypedEvent<
 export type KsuTokenPriceUpdatedEventFilter =
   TypedEventFilter<KsuTokenPriceUpdatedEvent>;
 
+export interface LoyaltyThresholdsUpdatedEventObject {
+  loyaltyThresholds: BigNumber[];
+}
+export type LoyaltyThresholdsUpdatedEvent = TypedEvent<
+  [BigNumber[]],
+  LoyaltyThresholdsUpdatedEventObject
+>;
+
+export type LoyaltyThresholdsUpdatedEventFilter =
+  TypedEventFilter<LoyaltyThresholdsUpdatedEvent>;
+
+export interface MaxTrancheInterestRateUpdatedEventObject {
+  maxTrancheInterestRate: BigNumber;
+}
+export type MaxTrancheInterestRateUpdatedEvent = TypedEvent<
+  [BigNumber],
+  MaxTrancheInterestRateUpdatedEventObject
+>;
+
+export type MaxTrancheInterestRateUpdatedEventFilter =
+  TypedEventFilter<MaxTrancheInterestRateUpdatedEvent>;
+
+export interface PerformanceFeeScheduledEventObject {
+  fee: BigNumber;
+  startEpoch: BigNumber;
+}
+export type PerformanceFeeScheduledEvent = TypedEvent<
+  [BigNumber, BigNumber],
+  PerformanceFeeScheduledEventObject
+>;
+
+export type PerformanceFeeScheduledEventFilter =
+  TypedEventFilter<PerformanceFeeScheduledEvent>;
+
 export interface PerformanceFeeUpdatedEventObject {
   performanceFee: BigNumber;
 }
@@ -358,6 +562,57 @@ export type PerformanceFeeUpdatedEvent = TypedEvent<
 
 export type PerformanceFeeUpdatedEventFilter =
   TypedEventFilter<PerformanceFeeUpdatedEvent>;
+
+export interface PoolPerformanceFeeScheduledEventObject {
+  pool: string;
+  fee: BigNumber;
+  isSet: boolean;
+  startEpoch: BigNumber;
+}
+export type PoolPerformanceFeeScheduledEvent = TypedEvent<
+  [string, BigNumber, boolean, BigNumber],
+  PoolPerformanceFeeScheduledEventObject
+>;
+
+export type PoolPerformanceFeeScheduledEventFilter =
+  TypedEventFilter<PoolPerformanceFeeScheduledEvent>;
+
+export interface ProtocolFeeReceiverUpdatedEventObject {
+  receiver: string;
+}
+export type ProtocolFeeReceiverUpdatedEvent = TypedEvent<
+  [string],
+  ProtocolFeeReceiverUpdatedEventObject
+>;
+
+export type ProtocolFeeReceiverUpdatedEventFilter =
+  TypedEventFilter<ProtocolFeeReceiverUpdatedEvent>;
+
+export interface TranchePerformanceFeeScheduledEventObject {
+  tranche: string;
+  fee: BigNumber;
+  isSet: boolean;
+  startEpoch: BigNumber;
+}
+export type TranchePerformanceFeeScheduledEvent = TypedEvent<
+  [string, BigNumber, boolean, BigNumber],
+  TranchePerformanceFeeScheduledEventObject
+>;
+
+export type TranchePerformanceFeeScheduledEventFilter =
+  TypedEventFilter<TranchePerformanceFeeScheduledEvent>;
+
+export interface UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdatedEventObject {
+  value: boolean;
+}
+export type UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdatedEvent =
+  TypedEvent<
+    [boolean],
+    UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdatedEventObject
+  >;
+
+export type UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdatedEventFilter =
+  TypedEventFilter<UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdatedEvent>;
 
 export interface ISystemVariablesAbi extends BaseContract {
   connect(signerOrProvider: Signer | Provider | string): this;
@@ -386,6 +641,16 @@ export interface ISystemVariablesAbi extends BaseContract {
   removeListener: OnEvent<this>;
 
   functions: {
+    clearPoolPerformanceFee(
+      pool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    clearTranchePerformanceFee(
+      tranche: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     clearingPeriodLength(overrides?: CallOverrides): Promise<[BigNumber]>;
 
     currentEpochNumber(overrides?: CallOverrides): Promise<[BigNumber]>;
@@ -438,7 +703,65 @@ export interface ISystemVariablesAbi extends BaseContract {
 
     nextEpochStartTimestamp(overrides?: CallOverrides): Promise<[BigNumber]>;
 
+    pendingPerformanceFee(
+      overrides?: CallOverrides
+    ): Promise<
+      [boolean, BigNumber, BigNumber] & {
+        isPending: boolean;
+        fee: BigNumber;
+        startEpoch: BigNumber;
+      }
+    >;
+
+    pendingPoolPerformanceFee(
+      pool: string,
+      overrides?: CallOverrides
+    ): Promise<
+      [boolean, BigNumber, boolean, BigNumber] & {
+        isPending: boolean;
+        fee: BigNumber;
+        isSet: boolean;
+        startEpoch: BigNumber;
+      }
+    >;
+
+    pendingTranchePerformanceFee(
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<
+      [boolean, BigNumber, boolean, BigNumber] & {
+        isPending: boolean;
+        fee: BigNumber;
+        isSet: boolean;
+        startEpoch: BigNumber;
+      }
+    >;
+
     performanceFee(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    performanceFeeAt(
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
+    performanceFeeFor(
+      pool: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
+    performanceFeeForEpoch(
+      pool: string,
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
+    poolPerformanceFeeAt(
+      pool: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
     priceUpdateEpoch(overrides?: CallOverrides): Promise<[BigNumber]>;
 
@@ -470,8 +793,20 @@ export interface ISystemVariablesAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    setPoolPerformanceFee(
+      pool: string,
+      fee: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     setProtocolFeeReceiver(
       receiver: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    setTranchePerformanceFee(
+      tranche: string,
+      fee: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
@@ -481,9 +816,16 @@ export interface ISystemVariablesAbi extends BaseContract {
     ): Promise<ContractTransaction>;
 
     trancheNameInfo(
-      index: BigNumberish,
+      trancheCount: BigNumberish,
+      trancheIndex: BigNumberish,
       overrides?: CallOverrides
     ): Promise<[TrancheInfoStructOutput]>;
+
+    tranchePerformanceFeeAt(
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
     updateKsuEpochTokenPrice(
       overrides?: Overrides & { from?: string }
@@ -493,6 +835,16 @@ export interface ISystemVariablesAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<[boolean]>;
   };
+
+  clearPoolPerformanceFee(
+    pool: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  clearTranchePerformanceFee(
+    tranche: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
 
   clearingPeriodLength(overrides?: CallOverrides): Promise<BigNumber>;
 
@@ -538,7 +890,65 @@ export interface ISystemVariablesAbi extends BaseContract {
 
   nextEpochStartTimestamp(overrides?: CallOverrides): Promise<BigNumber>;
 
+  pendingPerformanceFee(
+    overrides?: CallOverrides
+  ): Promise<
+    [boolean, BigNumber, BigNumber] & {
+      isPending: boolean;
+      fee: BigNumber;
+      startEpoch: BigNumber;
+    }
+  >;
+
+  pendingPoolPerformanceFee(
+    pool: string,
+    overrides?: CallOverrides
+  ): Promise<
+    [boolean, BigNumber, boolean, BigNumber] & {
+      isPending: boolean;
+      fee: BigNumber;
+      isSet: boolean;
+      startEpoch: BigNumber;
+    }
+  >;
+
+  pendingTranchePerformanceFee(
+    tranche: string,
+    overrides?: CallOverrides
+  ): Promise<
+    [boolean, BigNumber, boolean, BigNumber] & {
+      isPending: boolean;
+      fee: BigNumber;
+      isSet: boolean;
+      startEpoch: BigNumber;
+    }
+  >;
+
   performanceFee(overrides?: CallOverrides): Promise<BigNumber>;
+
+  performanceFeeAt(
+    epoch: BigNumberish,
+    overrides?: CallOverrides
+  ): Promise<BigNumber>;
+
+  performanceFeeFor(
+    pool: string,
+    tranche: string,
+    overrides?: CallOverrides
+  ): Promise<BigNumber>;
+
+  performanceFeeForEpoch(
+    pool: string,
+    tranche: string,
+    epoch: BigNumberish,
+    overrides?: CallOverrides
+  ): Promise<BigNumber>;
+
+  poolPerformanceFeeAt(
+    pool: string,
+    epoch: BigNumberish,
+    overrides?: CallOverrides
+  ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
   priceUpdateEpoch(overrides?: CallOverrides): Promise<BigNumber>;
 
@@ -570,8 +980,20 @@ export interface ISystemVariablesAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  setPoolPerformanceFee(
+    pool: string,
+    fee: BigNumberish,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   setProtocolFeeReceiver(
     receiver: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  setTranchePerformanceFee(
+    tranche: string,
+    fee: BigNumberish,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
@@ -581,9 +1003,16 @@ export interface ISystemVariablesAbi extends BaseContract {
   ): Promise<ContractTransaction>;
 
   trancheNameInfo(
-    index: BigNumberish,
+    trancheCount: BigNumberish,
+    trancheIndex: BigNumberish,
     overrides?: CallOverrides
   ): Promise<TrancheInfoStructOutput>;
+
+  tranchePerformanceFeeAt(
+    tranche: string,
+    epoch: BigNumberish,
+    overrides?: CallOverrides
+  ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
   updateKsuEpochTokenPrice(
     overrides?: Overrides & { from?: string }
@@ -594,6 +1023,16 @@ export interface ISystemVariablesAbi extends BaseContract {
   ): Promise<boolean>;
 
   callStatic: {
+    clearPoolPerformanceFee(
+      pool: string,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    clearTranchePerformanceFee(
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
     clearingPeriodLength(overrides?: CallOverrides): Promise<BigNumber>;
 
     currentEpochNumber(overrides?: CallOverrides): Promise<BigNumber>;
@@ -642,7 +1081,65 @@ export interface ISystemVariablesAbi extends BaseContract {
 
     nextEpochStartTimestamp(overrides?: CallOverrides): Promise<BigNumber>;
 
+    pendingPerformanceFee(
+      overrides?: CallOverrides
+    ): Promise<
+      [boolean, BigNumber, BigNumber] & {
+        isPending: boolean;
+        fee: BigNumber;
+        startEpoch: BigNumber;
+      }
+    >;
+
+    pendingPoolPerformanceFee(
+      pool: string,
+      overrides?: CallOverrides
+    ): Promise<
+      [boolean, BigNumber, boolean, BigNumber] & {
+        isPending: boolean;
+        fee: BigNumber;
+        isSet: boolean;
+        startEpoch: BigNumber;
+      }
+    >;
+
+    pendingTranchePerformanceFee(
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<
+      [boolean, BigNumber, boolean, BigNumber] & {
+        isPending: boolean;
+        fee: BigNumber;
+        isSet: boolean;
+        startEpoch: BigNumber;
+      }
+    >;
+
     performanceFee(overrides?: CallOverrides): Promise<BigNumber>;
+
+    performanceFeeAt(
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    performanceFeeFor(
+      pool: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    performanceFeeForEpoch(
+      pool: string,
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    poolPerformanceFeeAt(
+      pool: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
     priceUpdateEpoch(overrides?: CallOverrides): Promise<BigNumber>;
 
@@ -674,8 +1171,20 @@ export interface ISystemVariablesAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<void>;
 
+    setPoolPerformanceFee(
+      pool: string,
+      fee: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
     setProtocolFeeReceiver(
       receiver: string,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    setTranchePerformanceFee(
+      tranche: string,
+      fee: BigNumberish,
       overrides?: CallOverrides
     ): Promise<void>;
 
@@ -685,9 +1194,16 @@ export interface ISystemVariablesAbi extends BaseContract {
     ): Promise<void>;
 
     trancheNameInfo(
-      index: BigNumberish,
+      trancheCount: BigNumberish,
+      trancheIndex: BigNumberish,
       overrides?: CallOverrides
     ): Promise<TrancheInfoStructOutput>;
+
+    tranchePerformanceFeeAt(
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
     updateKsuEpochTokenPrice(overrides?: CallOverrides): Promise<void>;
 
@@ -697,6 +1213,22 @@ export interface ISystemVariablesAbi extends BaseContract {
   };
 
   filters: {
+    "DefaultTrancheInterestChangeEpochDelayUpdated(uint256)"(
+      defaultTrancheInterestChangeEpochDelay?: null
+    ): DefaultTrancheInterestChangeEpochDelayUpdatedEventFilter;
+    DefaultTrancheInterestChangeEpochDelayUpdated(
+      defaultTrancheInterestChangeEpochDelay?: null
+    ): DefaultTrancheInterestChangeEpochDelayUpdatedEventFilter;
+
+    "FeeRatesUpdated(uint256,uint256)"(
+      ecosystemFeeRate?: null,
+      protocolFeeRate?: null
+    ): FeeRatesUpdatedEventFilter;
+    FeeRatesUpdated(
+      ecosystemFeeRate?: null,
+      protocolFeeRate?: null
+    ): FeeRatesUpdatedEventFilter;
+
     "KsuTokenPriceUpdated(uint256,uint256)"(
       epoch?: BigNumberish | null,
       ksuTokenPrice?: null
@@ -706,15 +1238,88 @@ export interface ISystemVariablesAbi extends BaseContract {
       ksuTokenPrice?: null
     ): KsuTokenPriceUpdatedEventFilter;
 
+    "LoyaltyThresholdsUpdated(uint256[])"(
+      loyaltyThresholds?: null
+    ): LoyaltyThresholdsUpdatedEventFilter;
+    LoyaltyThresholdsUpdated(
+      loyaltyThresholds?: null
+    ): LoyaltyThresholdsUpdatedEventFilter;
+
+    "MaxTrancheInterestRateUpdated(uint256)"(
+      maxTrancheInterestRate?: null
+    ): MaxTrancheInterestRateUpdatedEventFilter;
+    MaxTrancheInterestRateUpdated(
+      maxTrancheInterestRate?: null
+    ): MaxTrancheInterestRateUpdatedEventFilter;
+
+    "PerformanceFeeScheduled(uint256,uint256)"(
+      fee?: null,
+      startEpoch?: null
+    ): PerformanceFeeScheduledEventFilter;
+    PerformanceFeeScheduled(
+      fee?: null,
+      startEpoch?: null
+    ): PerformanceFeeScheduledEventFilter;
+
     "PerformanceFeeUpdated(uint256)"(
       performanceFee?: null
     ): PerformanceFeeUpdatedEventFilter;
     PerformanceFeeUpdated(
       performanceFee?: null
     ): PerformanceFeeUpdatedEventFilter;
+
+    "PoolPerformanceFeeScheduled(address,uint256,bool,uint256)"(
+      pool?: string | null,
+      fee?: null,
+      isSet?: null,
+      startEpoch?: null
+    ): PoolPerformanceFeeScheduledEventFilter;
+    PoolPerformanceFeeScheduled(
+      pool?: string | null,
+      fee?: null,
+      isSet?: null,
+      startEpoch?: null
+    ): PoolPerformanceFeeScheduledEventFilter;
+
+    "ProtocolFeeReceiverUpdated(address)"(
+      receiver?: string | null
+    ): ProtocolFeeReceiverUpdatedEventFilter;
+    ProtocolFeeReceiverUpdated(
+      receiver?: string | null
+    ): ProtocolFeeReceiverUpdatedEventFilter;
+
+    "TranchePerformanceFeeScheduled(address,uint256,bool,uint256)"(
+      tranche?: string | null,
+      fee?: null,
+      isSet?: null,
+      startEpoch?: null
+    ): TranchePerformanceFeeScheduledEventFilter;
+    TranchePerformanceFeeScheduled(
+      tranche?: string | null,
+      fee?: null,
+      isSet?: null,
+      startEpoch?: null
+    ): TranchePerformanceFeeScheduledEventFilter;
+
+    "UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdated(bool)"(
+      value?: null
+    ): UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdatedEventFilter;
+    UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdated(
+      value?: null
+    ): UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdatedEventFilter;
   };
 
   estimateGas: {
+    clearPoolPerformanceFee(
+      pool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    clearTranchePerformanceFee(
+      tranche: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     clearingPeriodLength(overrides?: CallOverrides): Promise<BigNumber>;
 
     currentEpochNumber(overrides?: CallOverrides): Promise<BigNumber>;
@@ -756,7 +1361,43 @@ export interface ISystemVariablesAbi extends BaseContract {
 
     nextEpochStartTimestamp(overrides?: CallOverrides): Promise<BigNumber>;
 
+    pendingPerformanceFee(overrides?: CallOverrides): Promise<BigNumber>;
+
+    pendingPoolPerformanceFee(
+      pool: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    pendingTranchePerformanceFee(
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     performanceFee(overrides?: CallOverrides): Promise<BigNumber>;
+
+    performanceFeeAt(
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    performanceFeeFor(
+      pool: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    performanceFeeForEpoch(
+      pool: string,
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    poolPerformanceFeeAt(
+      pool: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
 
     priceUpdateEpoch(overrides?: CallOverrides): Promise<BigNumber>;
 
@@ -788,8 +1429,20 @@ export interface ISystemVariablesAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
+    setPoolPerformanceFee(
+      pool: string,
+      fee: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     setProtocolFeeReceiver(
       receiver: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    setTranchePerformanceFee(
+      tranche: string,
+      fee: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
@@ -799,7 +1452,14 @@ export interface ISystemVariablesAbi extends BaseContract {
     ): Promise<BigNumber>;
 
     trancheNameInfo(
-      index: BigNumberish,
+      trancheCount: BigNumberish,
+      trancheIndex: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    tranchePerformanceFeeAt(
+      tranche: string,
+      epoch: BigNumberish,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
@@ -813,6 +1473,16 @@ export interface ISystemVariablesAbi extends BaseContract {
   };
 
   populateTransaction: {
+    clearPoolPerformanceFee(
+      pool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    clearTranchePerformanceFee(
+      tranche: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     clearingPeriodLength(
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
@@ -870,7 +1540,45 @@ export interface ISystemVariablesAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    pendingPerformanceFee(
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    pendingPoolPerformanceFee(
+      pool: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    pendingTranchePerformanceFee(
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
     performanceFee(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    performanceFeeAt(
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    performanceFeeFor(
+      pool: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    performanceFeeForEpoch(
+      pool: string,
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    poolPerformanceFeeAt(
+      pool: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
 
     priceUpdateEpoch(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
@@ -904,8 +1612,20 @@ export interface ISystemVariablesAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
+    setPoolPerformanceFee(
+      pool: string,
+      fee: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     setProtocolFeeReceiver(
       receiver: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    setTranchePerformanceFee(
+      tranche: string,
+      fee: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
@@ -915,7 +1635,14 @@ export interface ISystemVariablesAbi extends BaseContract {
     ): Promise<PopulatedTransaction>;
 
     trancheNameInfo(
-      index: BigNumberish,
+      trancheCount: BigNumberish,
+      trancheIndex: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    tranchePerformanceFeeAt(
+      tranche: string,
+      epoch: BigNumberish,
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 

@@ -41,7 +41,17 @@ interface ChainState {
     epoch: number;
     chainLevel: number;
     rates: BigNumber[];
+    /** `KSULocking.rKSUBalanceAt(user, T)`; defaults to `rKsu`. */
+    levelRksu?: BigNumber;
+    /**
+     * `nextEpochStartTimestamp` answered by each successive multicall (the
+     * last one repeats); defaults to `[NEXT_EPOCH_START]`.
+     */
+    nextEpochStarts?: number[];
 }
+
+const NEXT_EPOCH_START = 1_765_152_000;
+const CLEARING_PERIOD = 172_800;
 
 const BASE_TODAY: ChainState = {
     block: 38_000_000,
@@ -78,6 +88,7 @@ function fakeProvider(
         'http://example.invalid',
         8453,
     );
+    let round = 0;
     const answer = (target: string, callData: string): string => {
         const t = target.toLowerCase();
         const selector = callData.slice(0, 10);
@@ -92,6 +103,17 @@ function fakeProvider(
                     chain.thresholds,
                 ]);
             }
+            if (selector === sv.getSighash('nextEpochStartTimestamp')) {
+                const starts = chain.nextEpochStarts ?? [NEXT_EPOCH_START];
+                return sv.encodeFunctionResult('nextEpochStartTimestamp', [
+                    starts[Math.min(round - 1, starts.length - 1)],
+                ]);
+            }
+            if (selector === sv.getSighash('clearingPeriodLength')) {
+                return sv.encodeFunctionResult('clearingPeriodLength', [
+                    CLEARING_PERIOD,
+                ]);
+            }
             if (selector === sv.getSighash('ksuEpochTokenPriceFresh')) {
                 return sv.encodeFunctionResult('ksuEpochTokenPriceFresh', [
                     chain.price,
@@ -104,6 +126,13 @@ function fakeProvider(
                     USER,
                 );
                 return kl.encodeFunctionResult('balanceOf', [chain.rKsu]);
+            }
+            if (selector === kl.getSighash('rKSUBalanceAt')) {
+                const [who] = kl.decodeFunctionData('rKSUBalanceAt', callData);
+                expect(who).toBe(USER);
+                return kl.encodeFunctionResult('rKSUBalanceAt', [
+                    chain.levelRksu ?? chain.rKsu,
+                ]);
             }
             if (selector === kl.getSighash('userTotalDeposits')) {
                 expect(
@@ -163,6 +192,7 @@ function fakeProvider(
                 { target: string; allowFailure: boolean; callData: string }[],
             ];
             seen.push({ calls, to: to ?? '' });
+            round++;
             return multicallInterface.encodeFunctionResult('aggregate3', [
                 calls.map((c) => ({
                     success: true,
@@ -194,11 +224,24 @@ describe('LoyaltyFacade.getStatus', () => {
             USER.toLowerCase(),
         );
 
-        expect(seen).toHaveLength(1);
-        expect(seen[0].to.toLowerCase()).toBe(MULTICALL3_ADDRESS.toLowerCase());
-        // block, thresholds, price, rKSU, locked, lent, level, next lent, 11 rates.
-        expect(seen[0].calls).toHaveLength(19);
-        expect(seen[0].calls.every((c) => !c.allowFailure)).toBe(true);
+        // The epoch schedule first, then everything else at one block.
+        expect(seen).toHaveLength(2);
+        expect(seen[0].calls).toHaveLength(2);
+        for (const s of seen) {
+            expect(s.to.toLowerCase()).toBe(MULTICALL3_ADDRESS.toLowerCase());
+            expect(s.calls.every((c) => !c.allowFailure)).toBe(true);
+        }
+        // block, thresholds, price, rKSU, locked, lent, level, next lent,
+        // 11 rates, the schedule again, rKSUBalanceAt.
+        expect(seen[1].calls).toHaveLength(22);
+        const [, timestamp] = kl.decodeFunctionData(
+            'rKSUBalanceAt',
+            seen[1].calls[21].callData,
+        ) as unknown as [string, BigNumber];
+        // `_loyaltyParameters`: nextEpochStart − clearingPeriodLength − 1.
+        expect(timestamp.toNumber()).toBe(
+            NEXT_EPOCH_START - CLEARING_PERIOD - 1,
+        );
 
         expect(status.supported).toBe(true);
         if (!status.supported) return;
@@ -255,6 +298,64 @@ describe('LoyaltyFacade.getStatus', () => {
         );
     });
 
+    it('counts the rKSU held before the clearing window, not a lock made inside it', async () => {
+        // 50 rKSU before the window (level 1), 250 now: the contract counts
+        // 50 this epoch — no mismatch — and nothing more is needed for level 2.
+        const status = await facade({
+            ...BASE_TODAY,
+            rKsu: E18.mul(250),
+            levelRksu: E18.mul(50),
+            chainLevel: 1,
+        }).getStatus(USER);
+        if (!status.supported) throw new Error('expected supported');
+        expect(status.level).toBe(1);
+        expect(status.levelRksu).toBe('50');
+        expect(status.rKsu).toBe('250');
+        expect(status.levels[2].additionalKsu).toBe('0');
+    });
+
+    it('an unusable KSU price is level 0, as on chain', async () => {
+        const status = await facade({
+            ...BASE_TODAY,
+            price: BigNumber.from(0),
+            rKsu: E18.mul(250),
+            chainLevel: 0,
+        }).getStatus(USER);
+        if (!status.supported) throw new Error('expected supported');
+        expect(status.level).toBe(0);
+        expect(status.levels[1].additionalKsu).toBeNull();
+    });
+
+    it('reads again when an epoch boundary falls between the two reads', async () => {
+        const seen: Seen[] = [];
+        const later = NEXT_EPOCH_START + 7 * 86_400;
+        const status = await facade(
+            {
+                ...BASE_TODAY,
+                nextEpochStarts: [NEXT_EPOCH_START, later, later],
+            },
+            seen,
+        ).getStatus(USER);
+        expect(status.supported).toBe(true);
+        expect(seen).toHaveLength(3);
+        const [, timestamp] = kl.decodeFunctionData(
+            'rKSUBalanceAt',
+            seen[2].calls[21].callData,
+        ) as unknown as [string, BigNumber];
+        expect(timestamp.toNumber()).toBe(later - CLEARING_PERIOD - 1);
+    });
+
+    it('gives up when the schedule keeps moving', async () => {
+        await expect(
+            facade({
+                ...BASE_TODAY,
+                nextEpochStarts: [0, 1, 2, 3].map(
+                    (i) => NEXT_EPOCH_START + i * 604_800,
+                ),
+            }).getStatus(USER),
+        ).rejects.toThrow('epoch schedule moved');
+    });
+
     it('throws when its own level disagrees with the contract', async () => {
         await expect(
             facade({ ...BASE_TODAY, chainLevel: 1 }).getStatus(USER),
@@ -299,6 +400,6 @@ describe('kasu.loyalty', () => {
         });
         const status = await kasu.loyalty.getStatus(USER);
         expect(status.supported).toBe(true);
-        expect(seen).toHaveLength(1);
+        expect(seen).toHaveLength(2);
     });
 });

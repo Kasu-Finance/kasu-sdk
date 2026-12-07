@@ -27,43 +27,51 @@ import type {
 
 export interface IKasuControllerAbiInterface extends utils.Interface {
   functions: {
-    "checkIsAdminOrVaultAdmin(address,address)": FunctionFragment;
+    "DEFAULT_ADMIN_ROLE()": FunctionFragment;
     "getRoleAdmin(bytes32)": FunctionFragment;
     "grantLendingPoolRole(address,bytes32,address)": FunctionFragment;
     "grantRole(bytes32,address)": FunctionFragment;
     "hasLendingPoolRole(address,bytes32,address)": FunctionFragment;
     "hasRole(bytes32,address)": FunctionFragment;
+    "initialize(address,address,address)": FunctionFragment;
+    "initializeLendingPoolRegistry(address)": FunctionFragment;
+    "lendingPoolRegistry()": FunctionFragment;
     "pause()": FunctionFragment;
     "paused()": FunctionFragment;
+    "renounceLendingPoolRole(address,bytes32)": FunctionFragment;
     "renounceRole(bytes32,address)": FunctionFragment;
     "requireNotPaused()": FunctionFragment;
-    "requirePaused()": FunctionFragment;
     "revokeLendingPoolRole(address,bytes32,address)": FunctionFragment;
     "revokeRole(bytes32,address)": FunctionFragment;
+    "supportsInterface(bytes4)": FunctionFragment;
     "unpause()": FunctionFragment;
   };
 
   getFunction(
     nameOrSignatureOrTopic:
-      | "checkIsAdminOrVaultAdmin"
+      | "DEFAULT_ADMIN_ROLE"
       | "getRoleAdmin"
       | "grantLendingPoolRole"
       | "grantRole"
       | "hasLendingPoolRole"
       | "hasRole"
+      | "initialize"
+      | "initializeLendingPoolRegistry"
+      | "lendingPoolRegistry"
       | "pause"
       | "paused"
+      | "renounceLendingPoolRole"
       | "renounceRole"
       | "requireNotPaused"
-      | "requirePaused"
       | "revokeLendingPoolRole"
       | "revokeRole"
+      | "supportsInterface"
       | "unpause"
   ): FunctionFragment;
 
   encodeFunctionData(
-    functionFragment: "checkIsAdminOrVaultAdmin",
-    values: [string, string]
+    functionFragment: "DEFAULT_ADMIN_ROLE",
+    values?: undefined
   ): string;
   encodeFunctionData(
     functionFragment: "getRoleAdmin",
@@ -85,18 +93,30 @@ export interface IKasuControllerAbiInterface extends utils.Interface {
     functionFragment: "hasRole",
     values: [BytesLike, string]
   ): string;
+  encodeFunctionData(
+    functionFragment: "initialize",
+    values: [string, string, string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "initializeLendingPoolRegistry",
+    values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "lendingPoolRegistry",
+    values?: undefined
+  ): string;
   encodeFunctionData(functionFragment: "pause", values?: undefined): string;
   encodeFunctionData(functionFragment: "paused", values?: undefined): string;
+  encodeFunctionData(
+    functionFragment: "renounceLendingPoolRole",
+    values: [string, BytesLike]
+  ): string;
   encodeFunctionData(
     functionFragment: "renounceRole",
     values: [BytesLike, string]
   ): string;
   encodeFunctionData(
     functionFragment: "requireNotPaused",
-    values?: undefined
-  ): string;
-  encodeFunctionData(
-    functionFragment: "requirePaused",
     values?: undefined
   ): string;
   encodeFunctionData(
@@ -107,10 +127,14 @@ export interface IKasuControllerAbiInterface extends utils.Interface {
     functionFragment: "revokeRole",
     values: [BytesLike, string]
   ): string;
+  encodeFunctionData(
+    functionFragment: "supportsInterface",
+    values: [BytesLike]
+  ): string;
   encodeFunctionData(functionFragment: "unpause", values?: undefined): string;
 
   decodeFunctionResult(
-    functionFragment: "checkIsAdminOrVaultAdmin",
+    functionFragment: "DEFAULT_ADMIN_ROLE",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -127,8 +151,21 @@ export interface IKasuControllerAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(functionFragment: "hasRole", data: BytesLike): Result;
+  decodeFunctionResult(functionFragment: "initialize", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "initializeLendingPoolRegistry",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "lendingPoolRegistry",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(functionFragment: "pause", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "paused", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "renounceLendingPoolRole",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "renounceRole",
     data: BytesLike
@@ -138,48 +175,58 @@ export interface IKasuControllerAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
-    functionFragment: "requirePaused",
-    data: BytesLike
-  ): Result;
-  decodeFunctionResult(
     functionFragment: "revokeLendingPoolRole",
     data: BytesLike
   ): Result;
   decodeFunctionResult(functionFragment: "revokeRole", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "supportsInterface",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(functionFragment: "unpause", data: BytesLike): Result;
 
   events: {
-    "LendingPoolOwnershipGranted(address,address)": EventFragment;
+    "Initialized(uint64)": EventFragment;
+    "LendingPoolRegistrySet(address)": EventFragment;
     "LendingPoolRoleGranted(address,bytes32,address)": EventFragment;
     "LendingPoolRoleRenounced(address,bytes32,address)": EventFragment;
     "LendingPoolRoleRevoked(address,bytes32,address)": EventFragment;
+    "Paused(address)": EventFragment;
     "RoleAdminChanged(bytes32,bytes32,bytes32)": EventFragment;
     "RoleGranted(bytes32,address,address)": EventFragment;
     "RoleRevoked(bytes32,address,address)": EventFragment;
+    "Unpaused(address)": EventFragment;
   };
 
-  getEvent(
-    nameOrSignatureOrTopic: "LendingPoolOwnershipGranted"
-  ): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "Initialized"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "LendingPoolRegistrySet"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LendingPoolRoleGranted"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LendingPoolRoleRenounced"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LendingPoolRoleRevoked"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "Paused"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "RoleAdminChanged"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "RoleGranted"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "RoleRevoked"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "Unpaused"): EventFragment;
 }
 
-export interface LendingPoolOwnershipGrantedEventObject {
-  lendingPool: string;
-  address_: string;
+export interface InitializedEventObject {
+  version: BigNumber;
 }
-export type LendingPoolOwnershipGrantedEvent = TypedEvent<
-  [string, string],
-  LendingPoolOwnershipGrantedEventObject
+export type InitializedEvent = TypedEvent<[BigNumber], InitializedEventObject>;
+
+export type InitializedEventFilter = TypedEventFilter<InitializedEvent>;
+
+export interface LendingPoolRegistrySetEventObject {
+  lendingPoolRegistry: string;
+}
+export type LendingPoolRegistrySetEvent = TypedEvent<
+  [string],
+  LendingPoolRegistrySetEventObject
 >;
 
-export type LendingPoolOwnershipGrantedEventFilter =
-  TypedEventFilter<LendingPoolOwnershipGrantedEvent>;
+export type LendingPoolRegistrySetEventFilter =
+  TypedEventFilter<LendingPoolRegistrySetEvent>;
 
 export interface LendingPoolRoleGrantedEventObject {
   lendingPool: string;
@@ -220,6 +267,13 @@ export type LendingPoolRoleRevokedEvent = TypedEvent<
 export type LendingPoolRoleRevokedEventFilter =
   TypedEventFilter<LendingPoolRoleRevokedEvent>;
 
+export interface PausedEventObject {
+  account: string;
+}
+export type PausedEvent = TypedEvent<[string], PausedEventObject>;
+
+export type PausedEventFilter = TypedEventFilter<PausedEvent>;
+
 export interface RoleAdminChangedEventObject {
   role: string;
   previousAdminRole: string;
@@ -257,6 +311,13 @@ export type RoleRevokedEvent = TypedEvent<
 
 export type RoleRevokedEventFilter = TypedEventFilter<RoleRevokedEvent>;
 
+export interface UnpausedEventObject {
+  account: string;
+}
+export type UnpausedEvent = TypedEvent<[string], UnpausedEventObject>;
+
+export type UnpausedEventFilter = TypedEventFilter<UnpausedEvent>;
+
 export interface IKasuControllerAbi extends BaseContract {
   connect(signerOrProvider: Signer | Provider | string): this;
   attach(addressOrName: string): this;
@@ -284,11 +345,7 @@ export interface IKasuControllerAbi extends BaseContract {
   removeListener: OnEvent<this>;
 
   functions: {
-    checkIsAdminOrVaultAdmin(
-      lendingPool: string,
-      account: string,
-      overrides?: CallOverrides
-    ): Promise<[void]>;
+    DEFAULT_ADMIN_ROLE(overrides?: CallOverrides): Promise<[string]>;
 
     getRoleAdmin(role: BytesLike, overrides?: CallOverrides): Promise<[string]>;
 
@@ -310,7 +367,7 @@ export interface IKasuControllerAbi extends BaseContract {
       role: BytesLike,
       account: string,
       overrides?: CallOverrides
-    ): Promise<[boolean] & { hasRole: boolean }>;
+    ): Promise<[boolean]>;
 
     hasRole(
       role: BytesLike,
@@ -318,11 +375,31 @@ export interface IKasuControllerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<[boolean]>;
 
+    initialize(
+      admin: string,
+      factory: string,
+      lendingPoolRegistry_: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    initializeLendingPoolRegistry(
+      lendingPoolRegistry_: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    lendingPoolRegistry(overrides?: CallOverrides): Promise<[string]>;
+
     pause(
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
     paused(overrides?: CallOverrides): Promise<[boolean]>;
+
+    renounceLendingPoolRole(
+      lendingPool: string,
+      role: BytesLike,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
 
     renounceRole(
       role: BytesLike,
@@ -331,8 +408,6 @@ export interface IKasuControllerAbi extends BaseContract {
     ): Promise<ContractTransaction>;
 
     requireNotPaused(overrides?: CallOverrides): Promise<[void]>;
-
-    requirePaused(overrides?: CallOverrides): Promise<[void]>;
 
     revokeLendingPoolRole(
       lendingPool: string,
@@ -347,16 +422,17 @@ export interface IKasuControllerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    supportsInterface(
+      interfaceId: BytesLike,
+      overrides?: CallOverrides
+    ): Promise<[boolean]>;
+
     unpause(
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
   };
 
-  checkIsAdminOrVaultAdmin(
-    lendingPool: string,
-    account: string,
-    overrides?: CallOverrides
-  ): Promise<void>;
+  DEFAULT_ADMIN_ROLE(overrides?: CallOverrides): Promise<string>;
 
   getRoleAdmin(role: BytesLike, overrides?: CallOverrides): Promise<string>;
 
@@ -386,11 +462,31 @@ export interface IKasuControllerAbi extends BaseContract {
     overrides?: CallOverrides
   ): Promise<boolean>;
 
+  initialize(
+    admin: string,
+    factory: string,
+    lendingPoolRegistry_: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  initializeLendingPoolRegistry(
+    lendingPoolRegistry_: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  lendingPoolRegistry(overrides?: CallOverrides): Promise<string>;
+
   pause(
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
   paused(overrides?: CallOverrides): Promise<boolean>;
+
+  renounceLendingPoolRole(
+    lendingPool: string,
+    role: BytesLike,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
 
   renounceRole(
     role: BytesLike,
@@ -399,8 +495,6 @@ export interface IKasuControllerAbi extends BaseContract {
   ): Promise<ContractTransaction>;
 
   requireNotPaused(overrides?: CallOverrides): Promise<void>;
-
-  requirePaused(overrides?: CallOverrides): Promise<void>;
 
   revokeLendingPoolRole(
     lendingPool: string,
@@ -415,16 +509,17 @@ export interface IKasuControllerAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  supportsInterface(
+    interfaceId: BytesLike,
+    overrides?: CallOverrides
+  ): Promise<boolean>;
+
   unpause(
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
   callStatic: {
-    checkIsAdminOrVaultAdmin(
-      lendingPool: string,
-      account: string,
-      overrides?: CallOverrides
-    ): Promise<void>;
+    DEFAULT_ADMIN_ROLE(overrides?: CallOverrides): Promise<string>;
 
     getRoleAdmin(role: BytesLike, overrides?: CallOverrides): Promise<string>;
 
@@ -454,9 +549,29 @@ export interface IKasuControllerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<boolean>;
 
+    initialize(
+      admin: string,
+      factory: string,
+      lendingPoolRegistry_: string,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    initializeLendingPoolRegistry(
+      lendingPoolRegistry_: string,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    lendingPoolRegistry(overrides?: CallOverrides): Promise<string>;
+
     pause(overrides?: CallOverrides): Promise<void>;
 
     paused(overrides?: CallOverrides): Promise<boolean>;
+
+    renounceLendingPoolRole(
+      lendingPool: string,
+      role: BytesLike,
+      overrides?: CallOverrides
+    ): Promise<void>;
 
     renounceRole(
       role: BytesLike,
@@ -465,8 +580,6 @@ export interface IKasuControllerAbi extends BaseContract {
     ): Promise<void>;
 
     requireNotPaused(overrides?: CallOverrides): Promise<void>;
-
-    requirePaused(overrides?: CallOverrides): Promise<void>;
 
     revokeLendingPoolRole(
       lendingPool: string,
@@ -481,18 +594,24 @@ export interface IKasuControllerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<void>;
 
+    supportsInterface(
+      interfaceId: BytesLike,
+      overrides?: CallOverrides
+    ): Promise<boolean>;
+
     unpause(overrides?: CallOverrides): Promise<void>;
   };
 
   filters: {
-    "LendingPoolOwnershipGranted(address,address)"(
-      lendingPool?: string | null,
-      address_?: string | null
-    ): LendingPoolOwnershipGrantedEventFilter;
-    LendingPoolOwnershipGranted(
-      lendingPool?: string | null,
-      address_?: string | null
-    ): LendingPoolOwnershipGrantedEventFilter;
+    "Initialized(uint64)"(version?: null): InitializedEventFilter;
+    Initialized(version?: null): InitializedEventFilter;
+
+    "LendingPoolRegistrySet(address)"(
+      lendingPoolRegistry?: string | null
+    ): LendingPoolRegistrySetEventFilter;
+    LendingPoolRegistrySet(
+      lendingPoolRegistry?: string | null
+    ): LendingPoolRegistrySetEventFilter;
 
     "LendingPoolRoleGranted(address,bytes32,address)"(
       lendingPool?: string | null,
@@ -527,6 +646,9 @@ export interface IKasuControllerAbi extends BaseContract {
       account?: string | null
     ): LendingPoolRoleRevokedEventFilter;
 
+    "Paused(address)"(account?: null): PausedEventFilter;
+    Paused(account?: null): PausedEventFilter;
+
     "RoleAdminChanged(bytes32,bytes32,bytes32)"(
       role?: BytesLike | null,
       previousAdminRole?: BytesLike | null,
@@ -559,14 +681,13 @@ export interface IKasuControllerAbi extends BaseContract {
       account?: string | null,
       sender?: string | null
     ): RoleRevokedEventFilter;
+
+    "Unpaused(address)"(account?: null): UnpausedEventFilter;
+    Unpaused(account?: null): UnpausedEventFilter;
   };
 
   estimateGas: {
-    checkIsAdminOrVaultAdmin(
-      lendingPool: string,
-      account: string,
-      overrides?: CallOverrides
-    ): Promise<BigNumber>;
+    DEFAULT_ADMIN_ROLE(overrides?: CallOverrides): Promise<BigNumber>;
 
     getRoleAdmin(
       role: BytesLike,
@@ -599,9 +720,29 @@ export interface IKasuControllerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
+    initialize(
+      admin: string,
+      factory: string,
+      lendingPoolRegistry_: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    initializeLendingPoolRegistry(
+      lendingPoolRegistry_: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    lendingPoolRegistry(overrides?: CallOverrides): Promise<BigNumber>;
+
     pause(overrides?: Overrides & { from?: string }): Promise<BigNumber>;
 
     paused(overrides?: CallOverrides): Promise<BigNumber>;
+
+    renounceLendingPoolRole(
+      lendingPool: string,
+      role: BytesLike,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
 
     renounceRole(
       role: BytesLike,
@@ -611,8 +752,6 @@ export interface IKasuControllerAbi extends BaseContract {
 
     requireNotPaused(overrides?: CallOverrides): Promise<BigNumber>;
 
-    requirePaused(overrides?: CallOverrides): Promise<BigNumber>;
-
     revokeLendingPoolRole(
       lendingPool: string,
       role: BytesLike,
@@ -626,13 +765,16 @@ export interface IKasuControllerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
+    supportsInterface(
+      interfaceId: BytesLike,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     unpause(overrides?: Overrides & { from?: string }): Promise<BigNumber>;
   };
 
   populateTransaction: {
-    checkIsAdminOrVaultAdmin(
-      lendingPool: string,
-      account: string,
+    DEFAULT_ADMIN_ROLE(
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
@@ -667,11 +809,33 @@ export interface IKasuControllerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    initialize(
+      admin: string,
+      factory: string,
+      lendingPoolRegistry_: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    initializeLendingPoolRegistry(
+      lendingPoolRegistry_: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    lendingPoolRegistry(
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
     pause(
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
     paused(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    renounceLendingPoolRole(
+      lendingPool: string,
+      role: BytesLike,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
 
     renounceRole(
       role: BytesLike,
@@ -680,8 +844,6 @@ export interface IKasuControllerAbi extends BaseContract {
     ): Promise<PopulatedTransaction>;
 
     requireNotPaused(overrides?: CallOverrides): Promise<PopulatedTransaction>;
-
-    requirePaused(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
     revokeLendingPoolRole(
       lendingPool: string,
@@ -694,6 +856,11 @@ export interface IKasuControllerAbi extends BaseContract {
       role: BytesLike,
       account: string,
       overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    supportsInterface(
+      interfaceId: BytesLike,
+      overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
     unpause(

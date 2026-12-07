@@ -4,6 +4,9 @@ import {
     annualPctOfEpochRate,
     buildLoyaltyStatus,
     formatExactDecimal,
+    isUsableKsuPrice,
+    KSU_PRICE_MAX,
+    KSU_PRICE_MIN,
     ksuToLockFor,
     LoyaltyChainState,
     loyaltyLevelOf,
@@ -53,6 +56,10 @@ function contractLevel(
     loyaltyThresholds: bigint[],
 ): number {
     const userDepositAmount = activeDepositAmount + pendingDepositAmount;
+    // KSU_PRICE_MIN / KSU_PRICE_MAX: an unusable price is level 0.
+    if (ksuPrice < B('1000000000000') || ksuPrice > B('1' + '0'.repeat(24))) {
+        return 0;
+    }
     const rKSUInUSDC = (userRKSU * ksuPrice) / E18 / B('1000000000000');
     let rKSUDepositRatio = B(0);
     const MAX = (B(1) << B(256)) - B(1);
@@ -117,9 +124,23 @@ describe('the contract rule', () => {
         ).toBe(0);
     });
 
-    it('edge: no deposit and some rKSU is the top level, whatever the price', () => {
+    it('edge: no deposit and some rKSU is the top level, at any usable price', () => {
         expect(loyaltyLevelOf(B(1), PRICE_2, B(0), [B(100), B(500)])).toBe(2);
-        expect(loyaltyLevelOf(B(1), B(0), B(0), [B(100), B(500)])).toBe(2);
+        expect(loyaltyLevelOf(B(1), KSU_PRICE_MIN, B(0), [B(100)])).toBe(1);
+        expect(loyaltyLevelOf(B(1), KSU_PRICE_MAX, B(0), [B(100)])).toBe(1);
+    });
+
+    it('edge: a price outside [KSU_PRICE_MIN, KSU_PRICE_MAX] is level 0 for everyone', () => {
+        for (const price of [
+            B(0),
+            KSU_PRICE_MIN - B(1),
+            KSU_PRICE_MAX + B(1),
+        ]) {
+            expect(isUsableKsuPrice(price)).toBe(false);
+            expect(loyaltyLevelOf(B(1), price, B(0), [B(100)])).toBe(0);
+            expect(loyaltyLevelOf(KSU(1), price, USDC(1), [B(0)])).toBe(0);
+        }
+        expect(isUsableKsuPrice(PRICE_2)).toBe(true);
     });
 
     it('edge: no deposit and no rKSU is level 0 — unless a threshold is 0', () => {
@@ -127,11 +148,11 @@ describe('the contract rule', () => {
         expect(loyaltyLevelOf(B(0), PRICE_2, B(0), [B(0), B(500)])).toBe(1);
     });
 
-    it('edge: zero price counts every lock as worth 0 while something is lent', () => {
+    it('edge: zero price is level 0, even for a threshold of 0', () => {
         expect(loyaltyLevelOf(KSU(1_000_000), B(0), USDC(1), [B(100)])).toBe(0);
         expect(
             loyaltyLevelOf(KSU(1_000_000), B(0), USDC(1), [B(0), B(100)]),
-        ).toBe(1);
+        ).toBe(0);
     });
 
     it('edge: no thresholds is one level, level 0', () => {
@@ -160,12 +181,15 @@ describe('what a level takes', () => {
         expect(loyaltyLevelOf(req - B(1), price, lent, [B(100)])).toBe(0);
     });
 
-    it('threshold 0 needs nothing; no deposit needs 1 wei; zero price is unreachable', () => {
+    it('threshold 0 needs nothing; no deposit needs 1 wei; an unusable price is unreachable', () => {
         expect(requiredRksuFor(B(0), USDC(10), PRICE_2)).toBe(B(0));
-        expect(requiredRksuFor(B(0), USDC(10), B(0))).toBe(B(0));
         expect(requiredRksuFor(B(100), B(0), PRICE_2)).toBe(B(1));
-        expect(requiredRksuFor(B(100), B(0), B(0))).toBe(B(1));
+        expect(requiredRksuFor(B(0), USDC(10), B(0))).toBeNull();
+        expect(requiredRksuFor(B(100), B(0), B(0))).toBeNull();
         expect(requiredRksuFor(B(100), USDC(10), B(0))).toBeNull();
+        expect(
+            requiredRksuFor(B(100), USDC(10), KSU_PRICE_MAX + B(1)),
+        ).toBeNull();
         expect(requiredLockedValue(B(100), B(0))).toBe(B(0));
     });
 
@@ -332,6 +356,50 @@ describe('what a level takes', () => {
     });
 });
 
+describe('buildLoyaltyStatus — the rKSU the level counts (REFIX-5)', () => {
+    it('counts levelRksu for the level and rKsu for what is still to lock', () => {
+        // 50 KASU locked before the clearing window (level 1 at $10,000),
+        // 200 more locked inside it: the level stays 1 this epoch, and level
+        // 2 (250 rKSU) needs nothing more to lock.
+        const status = buildLoyaltyStatus(
+            state({ rKsu: KSU(250), levelRksu: KSU(50) }),
+            META,
+        );
+        expect(status.level).toBe(1);
+        expect(status.ratioBps).toBe(100);
+        expect(status.rKsu).toBe('250');
+        expect(status.levelRksu).toBe('50');
+        expect(status.lockedValueUsd).toBe('100');
+        expect(status.levels[2]).toMatchObject({
+            reached: false,
+            requiredRksu: '250',
+            additionalKsu: '0',
+            additionalLockedValueUsd: '0',
+        });
+    });
+
+    it('defaults levelRksu to rKsu', () => {
+        const status = buildLoyaltyStatus(state({ rKsu: KSU(250) }), META);
+        expect(status.level).toBe(2);
+        expect(status.levelRksu).toBe('250');
+    });
+
+    it('an unusable price: level 0, every level above 0 unreachable', () => {
+        const status = buildLoyaltyStatus(
+            state({ rKsu: KSU(250), ksuPrice: B(0) }),
+            META,
+        );
+        expect(status.level).toBe(0);
+        expect(status.levels[0]).toMatchObject({
+            reached: true,
+            requiredRksu: '0',
+            additionalKsu: '0',
+        });
+        expect(status.levels[1].additionalKsu).toBeNull();
+        expect(status.levels[2].additionalKsu).toBeNull();
+    });
+});
+
 describe('ksuToLockFor', () => {
     it('at full weight it is the rKSU itself; shorter locks need more, rounded up', () => {
         expect(ksuToLockFor(KSU(50), B(10_000))).toBe(KSU(50));
@@ -395,6 +463,7 @@ describe('buildLoyaltyStatus', () => {
             ratioBps: 0,
             lockedKsu: '0',
             rKsu: '0',
+            levelRksu: '0',
             lockedValueUsd: '0',
             ksuPriceUsd: '2',
             lentUsd: { active: '10000', pending: '0', total: '10000' },

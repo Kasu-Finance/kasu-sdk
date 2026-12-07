@@ -11,446 +11,899 @@ import type {
 
 const _abi = [
   {
-    inputs: [],
-    name: "CannotConfigureDuringClearingPeriod",
-    type: "error",
-  },
-  {
-    anonymous: false,
+    type: "function",
+    name: "clearPoolPerformanceFee",
     inputs: [
       {
-        indexed: true,
-        internalType: "uint256",
-        name: "epoch",
-        type: "uint256",
-      },
-      {
-        indexed: false,
-        internalType: "uint256",
-        name: "ksuTokenPrice",
-        type: "uint256",
+        name: "pool",
+        type: "address",
+        internalType: "address",
       },
     ],
-    name: "KsuTokenPriceUpdated",
-    type: "event",
+    outputs: [],
+    stateMutability: "nonpayable",
   },
   {
-    anonymous: false,
+    type: "function",
+    name: "clearTranchePerformanceFee",
     inputs: [
       {
-        indexed: false,
-        internalType: "uint256",
-        name: "performanceFee",
-        type: "uint256",
+        name: "tranche",
+        type: "address",
+        internalType: "address",
       },
     ],
-    name: "PerformanceFeeUpdated",
-    type: "event",
+    outputs: [],
+    stateMutability: "nonpayable",
   },
   {
-    inputs: [],
+    type: "function",
     name: "clearingPeriodLength",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "currentEpochNumber",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "currentRequestEpoch",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "requestEpoch",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "defaultTrancheInterestChangeEpochDelay",
-    outputs: [
-      {
-        internalType: "uint256",
-        name: "",
-        type: "uint256",
-      },
-    ],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
     inputs: [],
-    name: "epochDuration",
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
+    type: "function",
+    name: "epochDuration",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "epochStartTimestamp",
     inputs: [
       {
-        internalType: "uint256",
         name: "epoch",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
-    name: "epochStartTimestamp",
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "feeRates",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "ecosystemFeeRate",
         type: "uint256",
+        internalType: "uint256",
       },
       {
-        internalType: "uint256",
         name: "protocolFeeRate",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "isClearingTime",
+    inputs: [],
     outputs: [
       {
-        internalType: "bool",
         name: "",
         type: "bool",
+        internalType: "bool",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "ksuEpochTokenPrice",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "ksuEpochTokenPriceFresh",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "loyaltyLevelsCount",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint8",
         name: "",
         type: "uint8",
+        internalType: "uint8",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "loyaltyThresholds",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256[]",
         name: "loyaltyThresholds",
         type: "uint256[]",
+        internalType: "uint256[]",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "maxTrancheCountPerLendingPool",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "maxTrancheInterestRate",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "minTrancheCountPerLendingPool",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
+    type: "function",
     name: "nextEpochStartTimestamp",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
-      },
-    ],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
-    inputs: [],
-    name: "performanceFee",
-    outputs: [
-      {
         internalType: "uint256",
-        name: "",
-        type: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
+    type: "function",
+    name: "pendingPerformanceFee",
     inputs: [],
-    name: "priceUpdateEpoch",
     outputs: [
       {
+        name: "isPending",
+        type: "bool",
+        internalType: "bool",
+      },
+      {
+        name: "fee",
+        type: "uint256",
         internalType: "uint256",
-        name: "",
-        type: "uint256",
       },
-    ],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
-    inputs: [],
-    name: "protocolFeeReceiver",
-    outputs: [
       {
-        internalType: "address",
-        name: "",
-        type: "address",
+        name: "startEpoch",
+        type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
+    type: "function",
+    name: "pendingPoolPerformanceFee",
     inputs: [
       {
+        name: "pool",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    outputs: [
+      {
+        name: "isPending",
+        type: "bool",
+        internalType: "bool",
+      },
+      {
+        name: "fee",
+        type: "uint256",
         internalType: "uint256",
+      },
+      {
+        name: "isSet",
+        type: "bool",
+        internalType: "bool",
+      },
+      {
+        name: "startEpoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "pendingTranchePerformanceFee",
+    inputs: [
+      {
+        name: "tranche",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    outputs: [
+      {
+        name: "isPending",
+        type: "bool",
+        internalType: "bool",
+      },
+      {
+        name: "fee",
+        type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "isSet",
+        type: "bool",
+        internalType: "bool",
+      },
+      {
+        name: "startEpoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "performanceFee",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "performanceFeeAt",
+    inputs: [
+      {
+        name: "epoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "performanceFeeFor",
+    inputs: [
+      {
+        name: "pool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "tranche",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "performanceFeeForEpoch",
+    inputs: [
+      {
+        name: "pool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "tranche",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "epoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "poolPerformanceFeeAt",
+    inputs: [
+      {
+        name: "pool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "epoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [
+      {
+        name: "fee",
+        type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "isSet",
+        type: "bool",
+        internalType: "bool",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "priceUpdateEpoch",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "protocolFeeReceiver",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "setDefaultTrancheInterestChangeEpochDelay",
+    inputs: [
+      {
         name: "defaultTrancheInterestChangeEpochDelay_",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
-    name: "setDefaultTrancheInterestChangeEpochDelay",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
+    type: "function",
+    name: "setFeeRates",
     inputs: [
       {
-        internalType: "uint256",
         name: "ecosystemFeeRate",
         type: "uint256",
+        internalType: "uint256",
       },
       {
-        internalType: "uint256",
         name: "protocolFeeRate",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
-    name: "setFeeRates",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
+    type: "function",
+    name: "setLoyaltyThresholds",
     inputs: [
       {
-        internalType: "uint256[]",
         name: "loyaltyThresholds",
         type: "uint256[]",
+        internalType: "uint256[]",
       },
     ],
-    name: "setLoyaltyThresholds",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
+    type: "function",
+    name: "setMaxTrancheInterestRate",
     inputs: [
       {
-        internalType: "uint256",
         name: "maxTrancheInterestRate_",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
-    name: "setMaxTrancheInterestRate",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
+    type: "function",
+    name: "setPerformanceFee",
     inputs: [
       {
-        internalType: "uint256",
         name: "performanceFee",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
-    name: "setPerformanceFee",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
+    type: "function",
+    name: "setPoolPerformanceFee",
     inputs: [
       {
+        name: "pool",
+        type: "address",
         internalType: "address",
+      },
+      {
+        name: "fee",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "setProtocolFeeReceiver",
+    inputs: [
+      {
         name: "receiver",
         type: "address",
+        internalType: "address",
       },
     ],
-    name: "setProtocolFeeReceiver",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
+    type: "function",
+    name: "setTranchePerformanceFee",
     inputs: [
       {
-        internalType: "bool",
+        name: "tranche",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "fee",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "setUserCanOnlyDepositToJuniorTrancheWhenHeHasRKSU",
+    inputs: [
+      {
         name: "value",
         type: "bool",
+        internalType: "bool",
       },
     ],
-    name: "setUserCanOnlyDepositToJuniorTrancheWhenHeHasRKSU",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
+    type: "function",
+    name: "trancheNameInfo",
     inputs: [
       {
-        internalType: "uint256",
-        name: "index",
+        name: "trancheCount",
         type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "trancheIndex",
+        type: "uint256",
+        internalType: "uint256",
       },
     ],
-    name: "trancheNameInfo",
     outputs: [
       {
-        components: [
-          {
-            internalType: "string",
-            name: "trancheName",
-            type: "string",
-          },
-          {
-            internalType: "string",
-            name: "tokenSymbol",
-            type: "string",
-          },
-        ],
-        internalType: "struct TrancheInfo",
         name: "",
         type: "tuple",
+        internalType: "struct TrancheInfo",
+        components: [
+          {
+            name: "trancheName",
+            type: "string",
+            internalType: "string",
+          },
+          {
+            name: "tokenSymbol",
+            type: "string",
+            internalType: "string",
+          },
+        ],
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
-    inputs: [],
-    name: "updateKsuEpochTokenPrice",
-    outputs: [],
-    stateMutability: "nonpayable",
     type: "function",
-  },
-  {
-    inputs: [],
-    name: "userCanOnlyDepositToJuniorTrancheWhenHeHasRKSU",
+    name: "tranchePerformanceFeeAt",
+    inputs: [
+      {
+        name: "tranche",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "epoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
     outputs: [
       {
-        internalType: "bool",
-        name: "",
+        name: "fee",
+        type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "isSet",
         type: "bool",
+        internalType: "bool",
       },
     ],
     stateMutability: "view",
+  },
+  {
     type: "function",
+    name: "updateKsuEpochTokenPrice",
+    inputs: [],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "userCanOnlyDepositToJuniorTrancheWhenHeHasRKSU",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "bool",
+        internalType: "bool",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "event",
+    name: "DefaultTrancheInterestChangeEpochDelayUpdated",
+    inputs: [
+      {
+        name: "defaultTrancheInterestChangeEpochDelay",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "FeeRatesUpdated",
+    inputs: [
+      {
+        name: "ecosystemFeeRate",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+      {
+        name: "protocolFeeRate",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "KsuTokenPriceUpdated",
+    inputs: [
+      {
+        name: "epoch",
+        type: "uint256",
+        indexed: true,
+        internalType: "uint256",
+      },
+      {
+        name: "ksuTokenPrice",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "LoyaltyThresholdsUpdated",
+    inputs: [
+      {
+        name: "loyaltyThresholds",
+        type: "uint256[]",
+        indexed: false,
+        internalType: "uint256[]",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "MaxTrancheInterestRateUpdated",
+    inputs: [
+      {
+        name: "maxTrancheInterestRate",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "PerformanceFeeScheduled",
+    inputs: [
+      {
+        name: "fee",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+      {
+        name: "startEpoch",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "PerformanceFeeUpdated",
+    inputs: [
+      {
+        name: "performanceFee",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "PoolPerformanceFeeScheduled",
+    inputs: [
+      {
+        name: "pool",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "fee",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+      {
+        name: "isSet",
+        type: "bool",
+        indexed: false,
+        internalType: "bool",
+      },
+      {
+        name: "startEpoch",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "ProtocolFeeReceiverUpdated",
+    inputs: [
+      {
+        name: "receiver",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "TranchePerformanceFeeScheduled",
+    inputs: [
+      {
+        name: "tranche",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "fee",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+      {
+        name: "isSet",
+        type: "bool",
+        indexed: false,
+        internalType: "bool",
+      },
+      {
+        name: "startEpoch",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "UserCanOnlyDepositToJuniorTrancheWhenHeHasRKSUUpdated",
+    inputs: [
+      {
+        name: "value",
+        type: "bool",
+        indexed: false,
+        internalType: "bool",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "error",
+    name: "CannotConfigureDuringClearingPeriod",
+    inputs: [],
   },
 ] as const;
 

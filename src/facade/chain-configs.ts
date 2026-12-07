@@ -53,7 +53,11 @@ export const CHAIN_CONFIGS: Record<'base' | 'xdc' | 'xdc-usdc' | 'plume', ChainC
         name: 'Base Mainnet',
         isLiteDeployment: false,
         contracts: {
-            KSUToken: '0x5D9b878744dbe721a3f33A60a6b102E289CeADBA',
+            // The KASU token: `KSULocking.ksuToken()` and `KSULockBonus.ksuToken()`
+            // since the 2026-11 upgrade. The earlier KSU proxy is used by no
+            // contract any more — locking, the lock bonus and loyalty
+            // rewards all hold and pay KASU.
+            KSUToken: '0xCa506b64bD6bba01BA5f166B6d8DB99b8415ca50',
             IKSULocking: '0xB145C061684C701c2C018A3f322aa14F5A553CE1',
             IKSULockBonus: '0xEEDE30AcF16caFf49c1a48F75185C67Be2e20B40',
             LendingPoolManager: '0xE1Be322323a412579b4A09fB08ff4bfcA12096B5',

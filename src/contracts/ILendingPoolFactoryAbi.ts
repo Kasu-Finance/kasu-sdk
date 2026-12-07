@@ -13,7 +13,11 @@ import type {
   Signer,
   utils,
 } from "ethers";
-import type { FunctionFragment, Result } from "@ethersproject/abi";
+import type {
+  FunctionFragment,
+  Result,
+  EventFragment,
+} from "@ethersproject/abi";
 import type { Listener, Provider } from "@ethersproject/providers";
 import type {
   TypedEventFilter,
@@ -45,6 +49,7 @@ export type CreatePoolConfigStruct = {
   poolName: string;
   poolSymbol: string;
   targetExcessLiquidityPercentage: BigNumberish;
+  minExcessLiquidityPercentage: BigNumberish;
   tranches: CreateTrancheConfigStruct[];
   poolAdmin: string;
   drawRecipient: string;
@@ -55,6 +60,7 @@ export type CreatePoolConfigStructOutput = [
   string,
   string,
   BigNumber,
+  BigNumber,
   CreateTrancheConfigStructOutput[],
   string,
   string,
@@ -63,6 +69,7 @@ export type CreatePoolConfigStructOutput = [
   poolName: string;
   poolSymbol: string;
   targetExcessLiquidityPercentage: BigNumber;
+  minExcessLiquidityPercentage: BigNumber;
   tranches: CreateTrancheConfigStructOutput[];
   poolAdmin: string;
   drawRecipient: string;
@@ -81,9 +88,53 @@ export type LendingPoolDeploymentStructOutput = [string, string, string[]] & {
   tranches: string[];
 };
 
+export type TrancheConfigStruct = {
+  ratio: BigNumberish;
+  interestRate: BigNumberish;
+  minDepositAmount: BigNumberish;
+  maxDepositAmount: BigNumberish;
+};
+
+export type TrancheConfigStructOutput = [
+  BigNumber,
+  BigNumber,
+  BigNumber,
+  BigNumber
+] & {
+  ratio: BigNumber;
+  interestRate: BigNumber;
+  minDepositAmount: BigNumber;
+  maxDepositAmount: BigNumber;
+};
+
+export type PoolConfigurationStruct = {
+  tranches: TrancheConfigStruct[];
+  drawRecipient: string;
+  desiredDrawAmount: BigNumberish;
+  trancheInterestChangeEpochDelay: BigNumberish;
+  targetExcessLiquidityPercentage: BigNumberish;
+  minimumExcessLiquidityPercentage: BigNumberish;
+};
+
+export type PoolConfigurationStructOutput = [
+  TrancheConfigStructOutput[],
+  string,
+  BigNumber,
+  BigNumber,
+  BigNumber,
+  BigNumber
+] & {
+  tranches: TrancheConfigStructOutput[];
+  drawRecipient: string;
+  desiredDrawAmount: BigNumber;
+  trancheInterestChangeEpochDelay: BigNumber;
+  targetExcessLiquidityPercentage: BigNumber;
+  minimumExcessLiquidityPercentage: BigNumber;
+};
+
 export interface ILendingPoolFactoryAbiInterface extends utils.Interface {
   functions: {
-    "createPool((string,string,uint256,(uint256,uint256,uint256,uint256)[],address,address,uint256))": FunctionFragment;
+    "createPool((string,string,uint256,uint256,(uint256,uint256,uint256,uint256)[],address,address,uint256))": FunctionFragment;
   };
 
   getFunction(nameOrSignatureOrTopic: "createPool"): FunctionFragment;
@@ -95,8 +146,24 @@ export interface ILendingPoolFactoryAbiInterface extends utils.Interface {
 
   decodeFunctionResult(functionFragment: "createPool", data: BytesLike): Result;
 
-  events: {};
+  events: {
+    "PoolCreated(address,(address,address,address[]),((uint256,uint256,uint256,uint256)[],address,uint256,uint256,uint256,uint256))": EventFragment;
+  };
+
+  getEvent(nameOrSignatureOrTopic: "PoolCreated"): EventFragment;
 }
+
+export interface PoolCreatedEventObject {
+  lendingPool: string;
+  lendingPoolDeployment: LendingPoolDeploymentStructOutput;
+  poolConfiguration: PoolConfigurationStructOutput;
+}
+export type PoolCreatedEvent = TypedEvent<
+  [string, LendingPoolDeploymentStructOutput, PoolConfigurationStructOutput],
+  PoolCreatedEventObject
+>;
+
+export type PoolCreatedEventFilter = TypedEventFilter<PoolCreatedEvent>;
 
 export interface ILendingPoolFactoryAbi extends BaseContract {
   connect(signerOrProvider: Signer | Provider | string): this;
@@ -143,7 +210,18 @@ export interface ILendingPoolFactoryAbi extends BaseContract {
     ): Promise<LendingPoolDeploymentStructOutput>;
   };
 
-  filters: {};
+  filters: {
+    "PoolCreated(address,(address,address,address[]),((uint256,uint256,uint256,uint256)[],address,uint256,uint256,uint256,uint256))"(
+      lendingPool?: string | null,
+      lendingPoolDeployment?: null,
+      poolConfiguration?: null
+    ): PoolCreatedEventFilter;
+    PoolCreated(
+      lendingPool?: string | null,
+      lendingPoolDeployment?: null,
+      poolConfiguration?: null
+    ): PoolCreatedEventFilter;
+  };
 
   estimateGas: {
     createPool(

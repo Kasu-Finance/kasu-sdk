@@ -59,11 +59,17 @@ export interface IUserLoyaltyRewardsAbiInterface extends utils.Interface {
   functions: {
     "claimReward(uint256)": FunctionFragment;
     "doEmitRewards()": FunctionFragment;
-    "emitUserLoyaltyReward(address,uint256,uint256,uint256)": FunctionFragment;
+    "emitUserLoyaltyReward(address,uint256,uint256,uint256,uint256)": FunctionFragment;
     "emitUserLoyaltyRewardBatch((address,uint256,uint256,uint256)[],uint256)": FunctionFragment;
+    "epochEmittedRewards(uint256)": FunctionFragment;
     "loyaltyEpochRewardRates(uint256)": FunctionFragment;
-    "recoverERC20(address,uint256,address)": FunctionFragment;
+    "maxBatchTotalReward()": FunctionFragment;
+    "maxEpochTotalReward()": FunctionFragment;
+    "maxRewardPerUserPerBatch()": FunctionFragment;
+    "maxRewardPerUserPerEpoch()": FunctionFragment;
     "setDoEmitRewards(bool)": FunctionFragment;
+    "setEpochRewardCaps(uint256,uint256)": FunctionFragment;
+    "setRewardCaps(uint256,uint256)": FunctionFragment;
     "setRewardRatesPerLoyaltyLevel((uint256,uint256)[])": FunctionFragment;
     "totalUnclaimedRewards()": FunctionFragment;
     "userRewards(address)": FunctionFragment;
@@ -75,9 +81,15 @@ export interface IUserLoyaltyRewardsAbiInterface extends utils.Interface {
       | "doEmitRewards"
       | "emitUserLoyaltyReward"
       | "emitUserLoyaltyRewardBatch"
+      | "epochEmittedRewards"
       | "loyaltyEpochRewardRates"
-      | "recoverERC20"
+      | "maxBatchTotalReward"
+      | "maxEpochTotalReward"
+      | "maxRewardPerUserPerBatch"
+      | "maxRewardPerUserPerEpoch"
       | "setDoEmitRewards"
+      | "setEpochRewardCaps"
+      | "setRewardCaps"
       | "setRewardRatesPerLoyaltyLevel"
       | "totalUnclaimedRewards"
       | "userRewards"
@@ -93,23 +105,47 @@ export interface IUserLoyaltyRewardsAbiInterface extends utils.Interface {
   ): string;
   encodeFunctionData(
     functionFragment: "emitUserLoyaltyReward",
-    values: [string, BigNumberish, BigNumberish, BigNumberish]
+    values: [string, BigNumberish, BigNumberish, BigNumberish, BigNumberish]
   ): string;
   encodeFunctionData(
     functionFragment: "emitUserLoyaltyRewardBatch",
     values: [UserRewardInputStruct[], BigNumberish]
   ): string;
   encodeFunctionData(
+    functionFragment: "epochEmittedRewards",
+    values: [BigNumberish]
+  ): string;
+  encodeFunctionData(
     functionFragment: "loyaltyEpochRewardRates",
     values: [BigNumberish]
   ): string;
   encodeFunctionData(
-    functionFragment: "recoverERC20",
-    values: [string, BigNumberish, string]
+    functionFragment: "maxBatchTotalReward",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "maxEpochTotalReward",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "maxRewardPerUserPerBatch",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "maxRewardPerUserPerEpoch",
+    values?: undefined
   ): string;
   encodeFunctionData(
     functionFragment: "setDoEmitRewards",
     values: [boolean]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "setEpochRewardCaps",
+    values: [BigNumberish, BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "setRewardCaps",
+    values: [BigNumberish, BigNumberish]
   ): string;
   encodeFunctionData(
     functionFragment: "setRewardRatesPerLoyaltyLevel",
@@ -138,15 +174,39 @@ export interface IUserLoyaltyRewardsAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "epochEmittedRewards",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "loyaltyEpochRewardRates",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
-    functionFragment: "recoverERC20",
+    functionFragment: "maxBatchTotalReward",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "maxEpochTotalReward",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "maxRewardPerUserPerBatch",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "maxRewardPerUserPerEpoch",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
     functionFragment: "setDoEmitRewards",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "setEpochRewardCaps",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "setRewardCaps",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -163,21 +223,39 @@ export interface IUserLoyaltyRewardsAbiInterface extends utils.Interface {
   ): Result;
 
   events: {
+    "EpochRewardCapsUpdated(uint256,uint256)": EventFragment;
     "LoyaltyRewardsDisabled()": EventFragment;
     "LoyaltyRewardsEnabled()": EventFragment;
+    "RewardCapsUpdated(uint256,uint256)": EventFragment;
     "UpdatedLoyaltyLevelRewardRate(uint256,uint256)": EventFragment;
+    "UserLoyaltyRewardCapped(address,uint256,uint256,uint256)": EventFragment;
     "UserLoyaltyRewardsEmitted(address,uint256,uint256)": EventFragment;
     "UserRewardClaimed(address,uint256)": EventFragment;
   };
 
+  getEvent(nameOrSignatureOrTopic: "EpochRewardCapsUpdated"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LoyaltyRewardsDisabled"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LoyaltyRewardsEnabled"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "RewardCapsUpdated"): EventFragment;
   getEvent(
     nameOrSignatureOrTopic: "UpdatedLoyaltyLevelRewardRate"
   ): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "UserLoyaltyRewardCapped"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "UserLoyaltyRewardsEmitted"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "UserRewardClaimed"): EventFragment;
 }
+
+export interface EpochRewardCapsUpdatedEventObject {
+  maxRewardPerUserPerEpoch: BigNumber;
+  maxEpochTotalReward: BigNumber;
+}
+export type EpochRewardCapsUpdatedEvent = TypedEvent<
+  [BigNumber, BigNumber],
+  EpochRewardCapsUpdatedEventObject
+>;
+
+export type EpochRewardCapsUpdatedEventFilter =
+  TypedEventFilter<EpochRewardCapsUpdatedEvent>;
 
 export interface LoyaltyRewardsDisabledEventObject {}
 export type LoyaltyRewardsDisabledEvent = TypedEvent<
@@ -197,6 +275,18 @@ export type LoyaltyRewardsEnabledEvent = TypedEvent<
 export type LoyaltyRewardsEnabledEventFilter =
   TypedEventFilter<LoyaltyRewardsEnabledEvent>;
 
+export interface RewardCapsUpdatedEventObject {
+  maxRewardPerUserPerBatch: BigNumber;
+  maxBatchTotalReward: BigNumber;
+}
+export type RewardCapsUpdatedEvent = TypedEvent<
+  [BigNumber, BigNumber],
+  RewardCapsUpdatedEventObject
+>;
+
+export type RewardCapsUpdatedEventFilter =
+  TypedEventFilter<RewardCapsUpdatedEvent>;
+
 export interface UpdatedLoyaltyLevelRewardRateEventObject {
   loyaltyLevel: BigNumber;
   rewardRate: BigNumber;
@@ -208,6 +298,20 @@ export type UpdatedLoyaltyLevelRewardRateEvent = TypedEvent<
 
 export type UpdatedLoyaltyLevelRewardRateEventFilter =
   TypedEventFilter<UpdatedLoyaltyLevelRewardRateEvent>;
+
+export interface UserLoyaltyRewardCappedEventObject {
+  user: string;
+  epoch: BigNumber;
+  uncappedRewardAmount: BigNumber;
+  rewardAmount: BigNumber;
+}
+export type UserLoyaltyRewardCappedEvent = TypedEvent<
+  [string, BigNumber, BigNumber, BigNumber],
+  UserLoyaltyRewardCappedEventObject
+>;
+
+export type UserLoyaltyRewardCappedEventFilter =
+  TypedEventFilter<UserLoyaltyRewardCappedEvent>;
 
 export interface UserLoyaltyRewardsEmittedEventObject {
   user: string;
@@ -273,6 +377,7 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       epoch: BigNumberish,
       userLoyaltyLevel: BigNumberish,
       amountDeposited: BigNumberish,
+      ksuEpochTokenPrice: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
@@ -282,20 +387,38 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    epochEmittedRewards(
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
     loyaltyEpochRewardRates(
       loyaltyLevel: BigNumberish,
       overrides?: CallOverrides
     ): Promise<[BigNumber]>;
 
-    recoverERC20(
-      tokenAddress: string,
-      tokenAmount: BigNumberish,
-      recipient: string,
-      overrides?: Overrides & { from?: string }
-    ): Promise<ContractTransaction>;
+    maxBatchTotalReward(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    maxEpochTotalReward(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    maxRewardPerUserPerBatch(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    maxRewardPerUserPerEpoch(overrides?: CallOverrides): Promise<[BigNumber]>;
 
     setDoEmitRewards(
       doEmitRewards_: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    setEpochRewardCaps(
+      perUser: BigNumberish,
+      perEpoch: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    setRewardCaps(
+      perUser: BigNumberish,
+      perBatch: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
@@ -321,6 +444,7 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
     epoch: BigNumberish,
     userLoyaltyLevel: BigNumberish,
     amountDeposited: BigNumberish,
+    ksuEpochTokenPrice: BigNumberish,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
@@ -330,20 +454,38 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  epochEmittedRewards(
+    epoch: BigNumberish,
+    overrides?: CallOverrides
+  ): Promise<BigNumber>;
+
   loyaltyEpochRewardRates(
     loyaltyLevel: BigNumberish,
     overrides?: CallOverrides
   ): Promise<BigNumber>;
 
-  recoverERC20(
-    tokenAddress: string,
-    tokenAmount: BigNumberish,
-    recipient: string,
-    overrides?: Overrides & { from?: string }
-  ): Promise<ContractTransaction>;
+  maxBatchTotalReward(overrides?: CallOverrides): Promise<BigNumber>;
+
+  maxEpochTotalReward(overrides?: CallOverrides): Promise<BigNumber>;
+
+  maxRewardPerUserPerBatch(overrides?: CallOverrides): Promise<BigNumber>;
+
+  maxRewardPerUserPerEpoch(overrides?: CallOverrides): Promise<BigNumber>;
 
   setDoEmitRewards(
     doEmitRewards_: boolean,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  setEpochRewardCaps(
+    perUser: BigNumberish,
+    perEpoch: BigNumberish,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  setRewardCaps(
+    perUser: BigNumberish,
+    perBatch: BigNumberish,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
@@ -366,6 +508,7 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       epoch: BigNumberish,
       userLoyaltyLevel: BigNumberish,
       amountDeposited: BigNumberish,
+      ksuEpochTokenPrice: BigNumberish,
       overrides?: CallOverrides
     ): Promise<void>;
 
@@ -375,20 +518,38 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<void>;
 
+    epochEmittedRewards(
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     loyaltyEpochRewardRates(
       loyaltyLevel: BigNumberish,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
-    recoverERC20(
-      tokenAddress: string,
-      tokenAmount: BigNumberish,
-      recipient: string,
-      overrides?: CallOverrides
-    ): Promise<void>;
+    maxBatchTotalReward(overrides?: CallOverrides): Promise<BigNumber>;
+
+    maxEpochTotalReward(overrides?: CallOverrides): Promise<BigNumber>;
+
+    maxRewardPerUserPerBatch(overrides?: CallOverrides): Promise<BigNumber>;
+
+    maxRewardPerUserPerEpoch(overrides?: CallOverrides): Promise<BigNumber>;
 
     setDoEmitRewards(
       doEmitRewards_: boolean,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    setEpochRewardCaps(
+      perUser: BigNumberish,
+      perEpoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    setRewardCaps(
+      perUser: BigNumberish,
+      perBatch: BigNumberish,
       overrides?: CallOverrides
     ): Promise<void>;
 
@@ -403,11 +564,29 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
   };
 
   filters: {
+    "EpochRewardCapsUpdated(uint256,uint256)"(
+      maxRewardPerUserPerEpoch?: null,
+      maxEpochTotalReward?: null
+    ): EpochRewardCapsUpdatedEventFilter;
+    EpochRewardCapsUpdated(
+      maxRewardPerUserPerEpoch?: null,
+      maxEpochTotalReward?: null
+    ): EpochRewardCapsUpdatedEventFilter;
+
     "LoyaltyRewardsDisabled()"(): LoyaltyRewardsDisabledEventFilter;
     LoyaltyRewardsDisabled(): LoyaltyRewardsDisabledEventFilter;
 
     "LoyaltyRewardsEnabled()"(): LoyaltyRewardsEnabledEventFilter;
     LoyaltyRewardsEnabled(): LoyaltyRewardsEnabledEventFilter;
+
+    "RewardCapsUpdated(uint256,uint256)"(
+      maxRewardPerUserPerBatch?: null,
+      maxBatchTotalReward?: null
+    ): RewardCapsUpdatedEventFilter;
+    RewardCapsUpdated(
+      maxRewardPerUserPerBatch?: null,
+      maxBatchTotalReward?: null
+    ): RewardCapsUpdatedEventFilter;
 
     "UpdatedLoyaltyLevelRewardRate(uint256,uint256)"(
       loyaltyLevel?: BigNumberish | null,
@@ -417,6 +596,19 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       loyaltyLevel?: BigNumberish | null,
       rewardRate?: null
     ): UpdatedLoyaltyLevelRewardRateEventFilter;
+
+    "UserLoyaltyRewardCapped(address,uint256,uint256,uint256)"(
+      user?: string | null,
+      epoch?: BigNumberish | null,
+      uncappedRewardAmount?: null,
+      rewardAmount?: null
+    ): UserLoyaltyRewardCappedEventFilter;
+    UserLoyaltyRewardCapped(
+      user?: string | null,
+      epoch?: BigNumberish | null,
+      uncappedRewardAmount?: null,
+      rewardAmount?: null
+    ): UserLoyaltyRewardCappedEventFilter;
 
     "UserLoyaltyRewardsEmitted(address,uint256,uint256)"(
       user?: string | null,
@@ -452,6 +644,7 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       epoch: BigNumberish,
       userLoyaltyLevel: BigNumberish,
       amountDeposited: BigNumberish,
+      ksuEpochTokenPrice: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
@@ -461,20 +654,38 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
+    epochEmittedRewards(
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     loyaltyEpochRewardRates(
       loyaltyLevel: BigNumberish,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
-    recoverERC20(
-      tokenAddress: string,
-      tokenAmount: BigNumberish,
-      recipient: string,
-      overrides?: Overrides & { from?: string }
-    ): Promise<BigNumber>;
+    maxBatchTotalReward(overrides?: CallOverrides): Promise<BigNumber>;
+
+    maxEpochTotalReward(overrides?: CallOverrides): Promise<BigNumber>;
+
+    maxRewardPerUserPerBatch(overrides?: CallOverrides): Promise<BigNumber>;
+
+    maxRewardPerUserPerEpoch(overrides?: CallOverrides): Promise<BigNumber>;
 
     setDoEmitRewards(
       doEmitRewards_: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    setEpochRewardCaps(
+      perUser: BigNumberish,
+      perEpoch: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    setRewardCaps(
+      perUser: BigNumberish,
+      perBatch: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
@@ -501,6 +712,7 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       epoch: BigNumberish,
       userLoyaltyLevel: BigNumberish,
       amountDeposited: BigNumberish,
+      ksuEpochTokenPrice: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
@@ -510,20 +722,46 @@ export interface IUserLoyaltyRewardsAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
+    epochEmittedRewards(
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
     loyaltyEpochRewardRates(
       loyaltyLevel: BigNumberish,
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
-    recoverERC20(
-      tokenAddress: string,
-      tokenAmount: BigNumberish,
-      recipient: string,
-      overrides?: Overrides & { from?: string }
+    maxBatchTotalReward(
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    maxEpochTotalReward(
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    maxRewardPerUserPerBatch(
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    maxRewardPerUserPerEpoch(
+      overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
     setDoEmitRewards(
       doEmitRewards_: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    setEpochRewardCaps(
+      perUser: BigNumberish,
+      perEpoch: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    setRewardCaps(
+      perUser: BigNumberish,
+      perBatch: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 

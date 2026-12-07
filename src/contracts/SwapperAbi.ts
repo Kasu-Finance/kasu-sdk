@@ -139,7 +139,7 @@ export interface SwapperAbi extends BaseContract {
     isExchangeAllowed(
       exchange: string,
       overrides?: CallOverrides
-    ): Promise<[boolean] & { isAllowed: boolean }>;
+    ): Promise<[boolean]>;
 
     swap(
       tokensIn: string[],

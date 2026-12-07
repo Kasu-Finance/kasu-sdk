@@ -8,13 +8,18 @@
  */
 import { ethers } from 'ethers';
 
+import { IFixedTermDepositAbi__factory } from '../contracts/factories/IFixedTermDepositAbi__factory';
 import { IKasuAllowListAbi__factory } from '../contracts/factories/IKasuAllowListAbi__factory';
+import { IKasuControllerAbi__factory } from '../contracts/factories/IKasuControllerAbi__factory';
 import { ILendingPoolManagerAbi__factory } from '../contracts/factories/ILendingPoolManagerAbi__factory';
+import { IPendingPoolAbi__factory } from '../contracts/factories/IPendingPoolAbi__factory';
 
 import { decodeRevert, extractRevertData } from './revert-errors';
 
 const MANAGER = ILendingPoolManagerAbi__factory.createInterface();
 const ALLOW_LIST = IKasuAllowListAbi__factory.createInterface();
+const FIXED_TERM = IFixedTermDepositAbi__factory.createInterface();
+const PENDING_POOL = IPendingPoolAbi__factory.createInterface();
 
 const POOL = `0x${'11'.repeat(20)}`;
 const TRANCHE = `0x${'22'.repeat(20)}`;
@@ -81,6 +86,56 @@ describe('decodeRevert — the protocol errors a deposit reverts with', () => {
         expect(decodeRevert(gasEstimateRevert(stopped))?.name).toBe(
             'LendingPoolIsStopped',
         );
+    });
+});
+
+describe('decodeRevert — the 2026-11 contract upgrade', () => {
+    // Errors the upgrade added, on the manager and on the contracts it calls
+    // for a lender. Each must name itself rather than fall through to the
+    // balance case.
+    const cases: [string, string][] = [
+        [
+            'NoAssetsToClaim',
+            MANAGER.encodeErrorResult('NoAssetsToClaim', [POOL, USER]),
+        ],
+        [
+            'RepaymentAddressNotCaller',
+            MANAGER.encodeErrorResult('RepaymentAddressNotCaller', [
+                USER,
+                TOKEN,
+            ]),
+        ],
+        [
+            'FixedTermDepositBelowMinimum',
+            FIXED_TERM.encodeErrorResult('FixedTermDepositBelowMinimum', [
+                POOL,
+                TRANCHE,
+                1,
+                2,
+            ]),
+        ],
+        [
+            'FixedTermDepositZeroShares',
+            FIXED_TERM.encodeErrorResult('FixedTermDepositZeroShares', [POOL]),
+        ],
+        [
+            'EnforcedPause',
+            IKasuControllerAbi__factory.createInterface().encodeErrorResult(
+                'EnforcedPause',
+                [],
+            ),
+        ],
+        [
+            'AssetTransferOutOfGas',
+            PENDING_POOL.encodeErrorResult('AssetTransferOutOfGas', []),
+        ],
+    ];
+
+    it.each(cases)('names %s', (name, data) => {
+        expect(decodeRevert(gasEstimateRevert(data))).toEqual({
+            name,
+            family: 'protocol',
+        });
     });
 });
 

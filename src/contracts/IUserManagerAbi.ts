@@ -38,8 +38,26 @@ export type EpochUserLoyaltyProcessingStructOutput = [
   BigNumber
 ] & { didStart: boolean; userCount: BigNumber; processedUsersCount: BigNumber };
 
+export type ActiveTrancheHoldersStruct = { tranche: string; holders: string[] };
+
+export type ActiveTrancheHoldersStructOutput = [string, string[]] & {
+  tranche: string;
+  holders: string[];
+};
+
+export type ActiveTrancheMigrationPoolStruct = {
+  lendingPool: string;
+  tranches: ActiveTrancheHoldersStruct[];
+};
+
+export type ActiveTrancheMigrationPoolStructOutput = [
+  string,
+  ActiveTrancheHoldersStructOutput[]
+] & { lendingPool: string; tranches: ActiveTrancheHoldersStructOutput[] };
+
 export interface IUserManagerAbiInterface extends utils.Interface {
   functions: {
+    "addUserActiveTranche(address,address)": FunctionFragment;
     "allUsers()": FunctionFragment;
     "areUserEpochLoyaltyLevelProcessed(uint256)": FunctionFragment;
     "batchCalculateUserLoyaltyLevels(uint256)": FunctionFragment;
@@ -47,7 +65,15 @@ export interface IUserManagerAbiInterface extends utils.Interface {
     "canUserDepositInJuniorTranche(address)": FunctionFragment;
     "epochUserLoyaltyProcessing(uint256)": FunctionFragment;
     "hasUserRKSU(address)": FunctionFragment;
+    "isUserActiveInTranche(address,address)": FunctionFragment;
+    "migrateActiveTranches((address,(address,address[])[])[])": FunctionFragment;
+    "removeUserActiveTranche(address,address)": FunctionFragment;
+    "syncUserActiveTranche(address,address,address)": FunctionFragment;
+    "syncUserActiveTrancheFromTranche(address,address,bool)": FunctionFragment;
+    "syncUserFees(address)": FunctionFragment;
     "updateUserLendingPools(uint256,uint256)": FunctionFragment;
+    "userActiveTrancheCount(address)": FunctionFragment;
+    "userCount()": FunctionFragment;
     "userLendingPools(address)": FunctionFragment;
     "userLoyaltyLevel(address)": FunctionFragment;
     "userRequestedDeposit(address,address)": FunctionFragment;
@@ -57,6 +83,7 @@ export interface IUserManagerAbiInterface extends utils.Interface {
 
   getFunction(
     nameOrSignatureOrTopic:
+      | "addUserActiveTranche"
       | "allUsers"
       | "areUserEpochLoyaltyLevelProcessed"
       | "batchCalculateUserLoyaltyLevels"
@@ -64,7 +91,15 @@ export interface IUserManagerAbiInterface extends utils.Interface {
       | "canUserDepositInJuniorTranche"
       | "epochUserLoyaltyProcessing"
       | "hasUserRKSU"
+      | "isUserActiveInTranche"
+      | "migrateActiveTranches"
+      | "removeUserActiveTranche"
+      | "syncUserActiveTranche"
+      | "syncUserActiveTrancheFromTranche"
+      | "syncUserFees"
       | "updateUserLendingPools"
+      | "userActiveTrancheCount"
+      | "userCount"
       | "userLendingPools"
       | "userLoyaltyLevel"
       | "userRequestedDeposit"
@@ -72,6 +107,10 @@ export interface IUserManagerAbiInterface extends utils.Interface {
       | "userTotalPendingAndActiveDepositedAmountForCurrentEpoch"
   ): FunctionFragment;
 
+  encodeFunctionData(
+    functionFragment: "addUserActiveTranche",
+    values: [string, string]
+  ): string;
   encodeFunctionData(functionFragment: "allUsers", values?: undefined): string;
   encodeFunctionData(
     functionFragment: "areUserEpochLoyaltyLevelProcessed",
@@ -95,9 +134,38 @@ export interface IUserManagerAbiInterface extends utils.Interface {
   ): string;
   encodeFunctionData(functionFragment: "hasUserRKSU", values: [string]): string;
   encodeFunctionData(
+    functionFragment: "isUserActiveInTranche",
+    values: [string, string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "migrateActiveTranches",
+    values: [ActiveTrancheMigrationPoolStruct[]]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "removeUserActiveTranche",
+    values: [string, string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "syncUserActiveTranche",
+    values: [string, string, string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "syncUserActiveTrancheFromTranche",
+    values: [string, string, boolean]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "syncUserFees",
+    values: [string]
+  ): string;
+  encodeFunctionData(
     functionFragment: "updateUserLendingPools",
     values: [BigNumberish, BigNumberish]
   ): string;
+  encodeFunctionData(
+    functionFragment: "userActiveTrancheCount",
+    values: [string]
+  ): string;
+  encodeFunctionData(functionFragment: "userCount", values?: undefined): string;
   encodeFunctionData(
     functionFragment: "userLendingPools",
     values: [string]
@@ -119,6 +187,10 @@ export interface IUserManagerAbiInterface extends utils.Interface {
     values: [string]
   ): string;
 
+  decodeFunctionResult(
+    functionFragment: "addUserActiveTranche",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(functionFragment: "allUsers", data: BytesLike): Result;
   decodeFunctionResult(
     functionFragment: "areUserEpochLoyaltyLevelProcessed",
@@ -145,9 +217,38 @@ export interface IUserManagerAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "isUserActiveInTranche",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "migrateActiveTranches",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "removeUserActiveTranche",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "syncUserActiveTranche",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "syncUserActiveTrancheFromTranche",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "syncUserFees",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "updateUserLendingPools",
     data: BytesLike
   ): Result;
+  decodeFunctionResult(
+    functionFragment: "userActiveTrancheCount",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(functionFragment: "userCount", data: BytesLike): Result;
   decodeFunctionResult(
     functionFragment: "userLendingPools",
     data: BytesLike
@@ -170,15 +271,61 @@ export interface IUserManagerAbiInterface extends utils.Interface {
   ): Result;
 
   events: {
+    "ActiveTranchesMigrated(uint256,uint256)": EventFragment;
+    "RemovalForInactiveTranche(address,address,address)": EventFragment;
+    "UserActiveTrancheUpdated(address,address,address,bool,uint256)": EventFragment;
     "UserLoyaltyLevelUpdated(address,uint256,uint256)": EventFragment;
     "UserLoyaltyLevelsForEpochProcessed(uint256,uint256)": EventFragment;
   };
 
+  getEvent(nameOrSignatureOrTopic: "ActiveTranchesMigrated"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "RemovalForInactiveTranche"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "UserActiveTrancheUpdated"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "UserLoyaltyLevelUpdated"): EventFragment;
   getEvent(
     nameOrSignatureOrTopic: "UserLoyaltyLevelsForEpochProcessed"
   ): EventFragment;
 }
+
+export interface ActiveTranchesMigratedEventObject {
+  trancheCount: BigNumber;
+  holderCount: BigNumber;
+}
+export type ActiveTranchesMigratedEvent = TypedEvent<
+  [BigNumber, BigNumber],
+  ActiveTranchesMigratedEventObject
+>;
+
+export type ActiveTranchesMigratedEventFilter =
+  TypedEventFilter<ActiveTranchesMigratedEvent>;
+
+export interface RemovalForInactiveTrancheEventObject {
+  user: string;
+  lendingPool: string;
+  tranche: string;
+}
+export type RemovalForInactiveTrancheEvent = TypedEvent<
+  [string, string, string],
+  RemovalForInactiveTrancheEventObject
+>;
+
+export type RemovalForInactiveTrancheEventFilter =
+  TypedEventFilter<RemovalForInactiveTrancheEvent>;
+
+export interface UserActiveTrancheUpdatedEventObject {
+  user: string;
+  lendingPool: string;
+  tranche: string;
+  isActive: boolean;
+  count: BigNumber;
+}
+export type UserActiveTrancheUpdatedEvent = TypedEvent<
+  [string, string, string, boolean, BigNumber],
+  UserActiveTrancheUpdatedEventObject
+>;
+
+export type UserActiveTrancheUpdatedEventFilter =
+  TypedEventFilter<UserActiveTrancheUpdatedEvent>;
 
 export interface UserLoyaltyLevelUpdatedEventObject {
   user: string;
@@ -232,6 +379,12 @@ export interface IUserManagerAbi extends BaseContract {
   removeListener: OnEvent<this>;
 
   functions: {
+    addUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     allUsers(overrides?: CallOverrides): Promise<[string[]]>;
 
     areUserEpochLoyaltyLevelProcessed(
@@ -262,16 +415,59 @@ export interface IUserManagerAbi extends BaseContract {
 
     hasUserRKSU(user: string, overrides?: CallOverrides): Promise<[boolean]>;
 
+    isUserActiveInTranche(
+      user: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<[boolean]>;
+
+    migrateActiveTranches(
+      pools: ActiveTrancheMigrationPoolStruct[],
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    removeUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    syncUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      tranche: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    syncUserActiveTrancheFromTranche(
+      user: string,
+      lendingPool: string,
+      isActive: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    syncUserFees(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     updateUserLendingPools(
       fromIndex: BigNumberish,
       toIndex: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    userActiveTrancheCount(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
+    userCount(overrides?: CallOverrides): Promise<[BigNumber]>;
+
     userLendingPools(
       user: string,
-      overrides?: Overrides & { from?: string }
-    ): Promise<ContractTransaction>;
+      overrides?: CallOverrides
+    ): Promise<[string[]] & { lendingPools: string[] }>;
 
     userLoyaltyLevel(
       user: string,
@@ -307,6 +503,12 @@ export interface IUserManagerAbi extends BaseContract {
     >;
   };
 
+  addUserActiveTranche(
+    user: string,
+    lendingPool: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   allUsers(overrides?: CallOverrides): Promise<string[]>;
 
   areUserEpochLoyaltyLevelProcessed(
@@ -337,16 +539,56 @@ export interface IUserManagerAbi extends BaseContract {
 
   hasUserRKSU(user: string, overrides?: CallOverrides): Promise<boolean>;
 
+  isUserActiveInTranche(
+    user: string,
+    tranche: string,
+    overrides?: CallOverrides
+  ): Promise<boolean>;
+
+  migrateActiveTranches(
+    pools: ActiveTrancheMigrationPoolStruct[],
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  removeUserActiveTranche(
+    user: string,
+    lendingPool: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  syncUserActiveTranche(
+    user: string,
+    lendingPool: string,
+    tranche: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  syncUserActiveTrancheFromTranche(
+    user: string,
+    lendingPool: string,
+    isActive: boolean,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  syncUserFees(
+    user: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   updateUserLendingPools(
     fromIndex: BigNumberish,
     toIndex: BigNumberish,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
-  userLendingPools(
+  userActiveTrancheCount(
     user: string,
-    overrides?: Overrides & { from?: string }
-  ): Promise<ContractTransaction>;
+    overrides?: CallOverrides
+  ): Promise<BigNumber>;
+
+  userCount(overrides?: CallOverrides): Promise<BigNumber>;
+
+  userLendingPools(user: string, overrides?: CallOverrides): Promise<string[]>;
 
   userLoyaltyLevel(
     user: string,
@@ -382,6 +624,12 @@ export interface IUserManagerAbi extends BaseContract {
   >;
 
   callStatic: {
+    addUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
     allUsers(overrides?: CallOverrides): Promise<string[]>;
 
     areUserEpochLoyaltyLevelProcessed(
@@ -412,11 +660,51 @@ export interface IUserManagerAbi extends BaseContract {
 
     hasUserRKSU(user: string, overrides?: CallOverrides): Promise<boolean>;
 
+    isUserActiveInTranche(
+      user: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<boolean>;
+
+    migrateActiveTranches(
+      pools: ActiveTrancheMigrationPoolStruct[],
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    removeUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    syncUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    syncUserActiveTrancheFromTranche(
+      user: string,
+      lendingPool: string,
+      isActive: boolean,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    syncUserFees(user: string, overrides?: CallOverrides): Promise<void>;
+
     updateUserLendingPools(
       fromIndex: BigNumberish,
       toIndex: BigNumberish,
       overrides?: CallOverrides
     ): Promise<void>;
+
+    userActiveTrancheCount(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    userCount(overrides?: CallOverrides): Promise<BigNumber>;
 
     userLendingPools(
       user: string,
@@ -458,6 +746,41 @@ export interface IUserManagerAbi extends BaseContract {
   };
 
   filters: {
+    "ActiveTranchesMigrated(uint256,uint256)"(
+      trancheCount?: null,
+      holderCount?: null
+    ): ActiveTranchesMigratedEventFilter;
+    ActiveTranchesMigrated(
+      trancheCount?: null,
+      holderCount?: null
+    ): ActiveTranchesMigratedEventFilter;
+
+    "RemovalForInactiveTranche(address,address,address)"(
+      user?: string | null,
+      lendingPool?: string | null,
+      tranche?: string | null
+    ): RemovalForInactiveTrancheEventFilter;
+    RemovalForInactiveTranche(
+      user?: string | null,
+      lendingPool?: string | null,
+      tranche?: string | null
+    ): RemovalForInactiveTrancheEventFilter;
+
+    "UserActiveTrancheUpdated(address,address,address,bool,uint256)"(
+      user?: string | null,
+      lendingPool?: string | null,
+      tranche?: string | null,
+      isActive?: null,
+      count?: null
+    ): UserActiveTrancheUpdatedEventFilter;
+    UserActiveTrancheUpdated(
+      user?: string | null,
+      lendingPool?: string | null,
+      tranche?: string | null,
+      isActive?: null,
+      count?: null
+    ): UserActiveTrancheUpdatedEventFilter;
+
     "UserLoyaltyLevelUpdated(address,uint256,uint256)"(
       user?: string | null,
       epoch?: BigNumberish | null,
@@ -480,6 +803,12 @@ export interface IUserManagerAbi extends BaseContract {
   };
 
   estimateGas: {
+    addUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     allUsers(overrides?: CallOverrides): Promise<BigNumber>;
 
     areUserEpochLoyaltyLevelProcessed(
@@ -510,15 +839,58 @@ export interface IUserManagerAbi extends BaseContract {
 
     hasUserRKSU(user: string, overrides?: CallOverrides): Promise<BigNumber>;
 
+    isUserActiveInTranche(
+      user: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    migrateActiveTranches(
+      pools: ActiveTrancheMigrationPoolStruct[],
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    removeUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    syncUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      tranche: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    syncUserActiveTrancheFromTranche(
+      user: string,
+      lendingPool: string,
+      isActive: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    syncUserFees(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     updateUserLendingPools(
       fromIndex: BigNumberish,
       toIndex: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
+    userActiveTrancheCount(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    userCount(overrides?: CallOverrides): Promise<BigNumber>;
+
     userLendingPools(
       user: string,
-      overrides?: Overrides & { from?: string }
+      overrides?: CallOverrides
     ): Promise<BigNumber>;
 
     userLoyaltyLevel(
@@ -544,6 +916,12 @@ export interface IUserManagerAbi extends BaseContract {
   };
 
   populateTransaction: {
+    addUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     allUsers(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
     areUserEpochLoyaltyLevelProcessed(
@@ -577,15 +955,58 @@ export interface IUserManagerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    isUserActiveInTranche(
+      user: string,
+      tranche: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    migrateActiveTranches(
+      pools: ActiveTrancheMigrationPoolStruct[],
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    removeUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    syncUserActiveTranche(
+      user: string,
+      lendingPool: string,
+      tranche: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    syncUserActiveTrancheFromTranche(
+      user: string,
+      lendingPool: string,
+      isActive: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    syncUserFees(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     updateUserLendingPools(
       fromIndex: BigNumberish,
       toIndex: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
+    userActiveTrancheCount(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    userCount(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
     userLendingPools(
       user: string,
-      overrides?: Overrides & { from?: string }
+      overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
     userLoyaltyLevel(

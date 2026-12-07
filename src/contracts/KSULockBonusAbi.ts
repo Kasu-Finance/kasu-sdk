@@ -4,6 +4,7 @@
 import type {
   BaseContract,
   BigNumber,
+  BigNumberish,
   BytesLike,
   CallOverrides,
   ContractTransaction,
@@ -28,16 +29,37 @@ import type {
 export interface KSULockBonusAbiInterface extends utils.Interface {
   functions: {
     "initialize(address,address)": FunctionFragment;
+    "ksuLocking()": FunctionFragment;
+    "ksuToken()": FunctionFragment;
+    "sendBonus(uint256)": FunctionFragment;
   };
 
-  getFunction(nameOrSignatureOrTopic: "initialize"): FunctionFragment;
+  getFunction(
+    nameOrSignatureOrTopic:
+      | "initialize"
+      | "ksuLocking"
+      | "ksuToken"
+      | "sendBonus"
+  ): FunctionFragment;
 
   encodeFunctionData(
     functionFragment: "initialize",
     values: [string, string]
   ): string;
+  encodeFunctionData(
+    functionFragment: "ksuLocking",
+    values?: undefined
+  ): string;
+  encodeFunctionData(functionFragment: "ksuToken", values?: undefined): string;
+  encodeFunctionData(
+    functionFragment: "sendBonus",
+    values: [BigNumberish]
+  ): string;
 
   decodeFunctionResult(functionFragment: "initialize", data: BytesLike): Result;
+  decodeFunctionResult(functionFragment: "ksuLocking", data: BytesLike): Result;
+  decodeFunctionResult(functionFragment: "ksuToken", data: BytesLike): Result;
+  decodeFunctionResult(functionFragment: "sendBonus", data: BytesLike): Result;
 
   events: {
     "Initialized(uint64)": EventFragment;
@@ -85,11 +107,29 @@ export interface KSULockBonusAbi extends BaseContract {
       ksuToken_: string,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
+
+    ksuLocking(overrides?: CallOverrides): Promise<[string]>;
+
+    ksuToken(overrides?: CallOverrides): Promise<[string]>;
+
+    sendBonus(
+      requestedAmount: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
   };
 
   initialize(
     ksuLocking_: string,
     ksuToken_: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  ksuLocking(overrides?: CallOverrides): Promise<string>;
+
+  ksuToken(overrides?: CallOverrides): Promise<string>;
+
+  sendBonus(
+    requestedAmount: BigNumberish,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
@@ -99,6 +139,15 @@ export interface KSULockBonusAbi extends BaseContract {
       ksuToken_: string,
       overrides?: CallOverrides
     ): Promise<void>;
+
+    ksuLocking(overrides?: CallOverrides): Promise<string>;
+
+    ksuToken(overrides?: CallOverrides): Promise<string>;
+
+    sendBonus(
+      requestedAmount: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
   };
 
   filters: {
@@ -112,12 +161,30 @@ export interface KSULockBonusAbi extends BaseContract {
       ksuToken_: string,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
+
+    ksuLocking(overrides?: CallOverrides): Promise<BigNumber>;
+
+    ksuToken(overrides?: CallOverrides): Promise<BigNumber>;
+
+    sendBonus(
+      requestedAmount: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
   };
 
   populateTransaction: {
     initialize(
       ksuLocking_: string,
       ksuToken_: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    ksuLocking(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    ksuToken(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    sendBonus(
+      requestedAmount: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
   };

@@ -65,6 +65,8 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
     "deposit(uint256,address)": FunctionFragment;
     "isApprovedForAll(address,address)": FunctionFragment;
     "isLossMintingComplete(uint256)": FunctionFragment;
+    "isPendingLossMint()": FunctionFragment;
+    "isTrancheUser(address)": FunctionFragment;
     "lossDetails(uint256)": FunctionFragment;
     "maxDeposit(address)": FunctionFragment;
     "maxMint(address)": FunctionFragment;
@@ -73,6 +75,8 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
     "minimumAssetAmountLeftAfterLoss()": FunctionFragment;
     "mint(uint256,address)": FunctionFragment;
     "name()": FunctionFragment;
+    "pendingLossMintId()": FunctionFragment;
+    "pendingLossMintUsersRemaining()": FunctionFragment;
     "previewDeposit(uint256)": FunctionFragment;
     "previewMint(uint256)": FunctionFragment;
     "previewRedeem(uint256)": FunctionFragment;
@@ -86,11 +90,14 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
     "setApprovalForAll(address,bool)": FunctionFragment;
     "supportsInterface(bytes4)": FunctionFragment;
     "symbol()": FunctionFragment;
+    "syncTrancheUser(address)": FunctionFragment;
     "totalAssets()": FunctionFragment;
     "totalSupply()": FunctionFragment;
+    "trancheUserCount()": FunctionFragment;
     "transfer(address,uint256)": FunctionFragment;
     "transferFrom(address,address,uint256)": FunctionFragment;
     "userActiveAssets(address)": FunctionFragment;
+    "userActiveShares(address)": FunctionFragment;
     "userClaimableLoss(address,uint256)": FunctionFragment;
     "userClaimedLosses(address,uint256)": FunctionFragment;
     "withdraw(uint256,address,address)": FunctionFragment;
@@ -113,6 +120,8 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
       | "deposit"
       | "isApprovedForAll"
       | "isLossMintingComplete"
+      | "isPendingLossMint"
+      | "isTrancheUser"
       | "lossDetails"
       | "maxDeposit"
       | "maxMint"
@@ -121,6 +130,8 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
       | "minimumAssetAmountLeftAfterLoss"
       | "mint"
       | "name"
+      | "pendingLossMintId"
+      | "pendingLossMintUsersRemaining"
       | "previewDeposit"
       | "previewMint"
       | "previewRedeem"
@@ -134,11 +145,14 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
       | "setApprovalForAll"
       | "supportsInterface"
       | "symbol"
+      | "syncTrancheUser"
       | "totalAssets"
       | "totalSupply"
+      | "trancheUserCount"
       | "transfer"
       | "transferFrom"
       | "userActiveAssets"
+      | "userActiveShares"
       | "userClaimableLoss"
       | "userClaimedLosses"
       | "withdraw"
@@ -199,6 +213,14 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
     values: [BigNumberish]
   ): string;
   encodeFunctionData(
+    functionFragment: "isPendingLossMint",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "isTrancheUser",
+    values: [string]
+  ): string;
+  encodeFunctionData(
     functionFragment: "lossDetails",
     values: [BigNumberish]
   ): string;
@@ -215,6 +237,14 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
     values: [BigNumberish, string]
   ): string;
   encodeFunctionData(functionFragment: "name", values?: undefined): string;
+  encodeFunctionData(
+    functionFragment: "pendingLossMintId",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "pendingLossMintUsersRemaining",
+    values?: undefined
+  ): string;
   encodeFunctionData(
     functionFragment: "previewDeposit",
     values: [BigNumberish]
@@ -265,11 +295,19 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
   ): string;
   encodeFunctionData(functionFragment: "symbol", values?: undefined): string;
   encodeFunctionData(
+    functionFragment: "syncTrancheUser",
+    values: [string]
+  ): string;
+  encodeFunctionData(
     functionFragment: "totalAssets",
     values?: undefined
   ): string;
   encodeFunctionData(
     functionFragment: "totalSupply",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "trancheUserCount",
     values?: undefined
   ): string;
   encodeFunctionData(
@@ -282,6 +320,10 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
   ): string;
   encodeFunctionData(
     functionFragment: "userActiveAssets",
+    values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "userActiveShares",
     values: [string]
   ): string;
   encodeFunctionData(
@@ -343,6 +385,14 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "isPendingLossMint",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "isTrancheUser",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "lossDetails",
     data: BytesLike
   ): Result;
@@ -359,6 +409,14 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
   ): Result;
   decodeFunctionResult(functionFragment: "mint", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "name", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "pendingLossMintId",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "pendingLossMintUsersRemaining",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "previewDeposit",
     data: BytesLike
@@ -403,11 +461,19 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
   ): Result;
   decodeFunctionResult(functionFragment: "symbol", data: BytesLike): Result;
   decodeFunctionResult(
+    functionFragment: "syncTrancheUser",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "totalAssets",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
     functionFragment: "totalSupply",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "trancheUserCount",
     data: BytesLike
   ): Result;
   decodeFunctionResult(functionFragment: "transfer", data: BytesLike): Result;
@@ -417,6 +483,10 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
   ): Result;
   decodeFunctionResult(
     functionFragment: "userActiveAssets",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "userActiveShares",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -438,6 +508,9 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
     "LossRegistered(uint256,uint256,uint256)": EventFragment;
     "LossReturned(uint256,uint256)": EventFragment;
     "MintedLossTokensToUsers(uint256,uint256)": EventFragment;
+    "TrancheUserNotInArray(address)": EventFragment;
+    "TrancheUserRemoved(address)": EventFragment;
+    "TrancheUserRestored(address,uint256)": EventFragment;
     "Transfer(address,address,uint256)": EventFragment;
     "TransferBatch(address,address,address,uint256[],uint256[])": EventFragment;
     "TransferSingle(address,address,address,uint256,uint256)": EventFragment;
@@ -453,6 +526,9 @@ export interface ILendingPoolTrancheAbiInterface extends utils.Interface {
   getEvent(nameOrSignatureOrTopic: "LossRegistered"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LossReturned"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "MintedLossTokensToUsers"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "TrancheUserNotInArray"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "TrancheUserRemoved"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "TrancheUserRestored"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "Transfer"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "TransferBatch"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "TransferSingle"): EventFragment;
@@ -554,6 +630,40 @@ export type MintedLossTokensToUsersEvent = TypedEvent<
 
 export type MintedLossTokensToUsersEventFilter =
   TypedEventFilter<MintedLossTokensToUsersEvent>;
+
+export interface TrancheUserNotInArrayEventObject {
+  user: string;
+}
+export type TrancheUserNotInArrayEvent = TypedEvent<
+  [string],
+  TrancheUserNotInArrayEventObject
+>;
+
+export type TrancheUserNotInArrayEventFilter =
+  TypedEventFilter<TrancheUserNotInArrayEvent>;
+
+export interface TrancheUserRemovedEventObject {
+  user: string;
+}
+export type TrancheUserRemovedEvent = TypedEvent<
+  [string],
+  TrancheUserRemovedEventObject
+>;
+
+export type TrancheUserRemovedEventFilter =
+  TypedEventFilter<TrancheUserRemovedEvent>;
+
+export interface TrancheUserRestoredEventObject {
+  user: string;
+  index: BigNumber;
+}
+export type TrancheUserRestoredEvent = TypedEvent<
+  [string, BigNumber],
+  TrancheUserRestoredEventObject
+>;
+
+export type TrancheUserRestoredEventFilter =
+  TypedEventFilter<TrancheUserRestoredEvent>;
 
 export interface TransferEventObject {
   from: string;
@@ -720,6 +830,10 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<[boolean]>;
 
+    isPendingLossMint(overrides?: CallOverrides): Promise<[boolean]>;
+
+    isTrancheUser(user: string, overrides?: CallOverrides): Promise<[boolean]>;
+
     lossDetails(
       lossId: BigNumberish,
       overrides?: CallOverrides
@@ -756,6 +870,12 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     ): Promise<ContractTransaction>;
 
     name(overrides?: CallOverrides): Promise<[string]>;
+
+    pendingLossMintId(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    pendingLossMintUsersRemaining(
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
 
     previewDeposit(
       assets: BigNumberish,
@@ -834,11 +954,18 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
 
     symbol(overrides?: CallOverrides): Promise<[string]>;
 
+    syncTrancheUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     totalAssets(
       overrides?: CallOverrides
     ): Promise<[BigNumber] & { totalManagedAssets: BigNumber }>;
 
     totalSupply(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    trancheUserCount(overrides?: CallOverrides): Promise<[BigNumber]>;
 
     transfer(
       to: string,
@@ -854,6 +981,11 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     ): Promise<ContractTransaction>;
 
     userActiveAssets(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
+    userActiveShares(
       user: string,
       overrides?: CallOverrides
     ): Promise<[BigNumber]>;
@@ -952,6 +1084,10 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     overrides?: CallOverrides
   ): Promise<boolean>;
 
+  isPendingLossMint(overrides?: CallOverrides): Promise<boolean>;
+
+  isTrancheUser(user: string, overrides?: CallOverrides): Promise<boolean>;
+
   lossDetails(
     lossId: BigNumberish,
     overrides?: CallOverrides
@@ -976,6 +1112,10 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
   ): Promise<ContractTransaction>;
 
   name(overrides?: CallOverrides): Promise<string>;
+
+  pendingLossMintId(overrides?: CallOverrides): Promise<BigNumber>;
+
+  pendingLossMintUsersRemaining(overrides?: CallOverrides): Promise<BigNumber>;
 
   previewDeposit(
     assets: BigNumberish,
@@ -1054,9 +1194,16 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
 
   symbol(overrides?: CallOverrides): Promise<string>;
 
+  syncTrancheUser(
+    user: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   totalAssets(overrides?: CallOverrides): Promise<BigNumber>;
 
   totalSupply(overrides?: CallOverrides): Promise<BigNumber>;
+
+  trancheUserCount(overrides?: CallOverrides): Promise<BigNumber>;
 
   transfer(
     to: string,
@@ -1072,6 +1219,8 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
   ): Promise<ContractTransaction>;
 
   userActiveAssets(user: string, overrides?: CallOverrides): Promise<BigNumber>;
+
+  userActiveShares(user: string, overrides?: CallOverrides): Promise<BigNumber>;
 
   userClaimableLoss(
     user: string,
@@ -1167,6 +1316,10 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<boolean>;
 
+    isPendingLossMint(overrides?: CallOverrides): Promise<boolean>;
+
+    isTrancheUser(user: string, overrides?: CallOverrides): Promise<boolean>;
+
     lossDetails(
       lossId: BigNumberish,
       overrides?: CallOverrides
@@ -1191,6 +1344,12 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     ): Promise<BigNumber>;
 
     name(overrides?: CallOverrides): Promise<string>;
+
+    pendingLossMintId(overrides?: CallOverrides): Promise<BigNumber>;
+
+    pendingLossMintUsersRemaining(
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
 
     previewDeposit(
       assets: BigNumberish,
@@ -1269,9 +1428,13 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
 
     symbol(overrides?: CallOverrides): Promise<string>;
 
+    syncTrancheUser(user: string, overrides?: CallOverrides): Promise<void>;
+
     totalAssets(overrides?: CallOverrides): Promise<BigNumber>;
 
     totalSupply(overrides?: CallOverrides): Promise<BigNumber>;
+
+    trancheUserCount(overrides?: CallOverrides): Promise<BigNumber>;
 
     transfer(
       to: string,
@@ -1287,6 +1450,11 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     ): Promise<boolean>;
 
     userActiveAssets(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    userActiveShares(
       user: string,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
@@ -1393,6 +1561,27 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
       lossId?: BigNumberish | null,
       batchCount?: null
     ): MintedLossTokensToUsersEventFilter;
+
+    "TrancheUserNotInArray(address)"(
+      user?: string | null
+    ): TrancheUserNotInArrayEventFilter;
+    TrancheUserNotInArray(
+      user?: string | null
+    ): TrancheUserNotInArrayEventFilter;
+
+    "TrancheUserRemoved(address)"(
+      user?: string | null
+    ): TrancheUserRemovedEventFilter;
+    TrancheUserRemoved(user?: string | null): TrancheUserRemovedEventFilter;
+
+    "TrancheUserRestored(address,uint256)"(
+      user?: string | null,
+      index?: null
+    ): TrancheUserRestoredEventFilter;
+    TrancheUserRestored(
+      user?: string | null,
+      index?: null
+    ): TrancheUserRestoredEventFilter;
 
     "Transfer(address,address,uint256)"(
       from?: string | null,
@@ -1532,6 +1721,10 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
+    isPendingLossMint(overrides?: CallOverrides): Promise<BigNumber>;
+
+    isTrancheUser(user: string, overrides?: CallOverrides): Promise<BigNumber>;
+
     lossDetails(
       lossId: BigNumberish,
       overrides?: CallOverrides
@@ -1556,6 +1749,12 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     ): Promise<BigNumber>;
 
     name(overrides?: CallOverrides): Promise<BigNumber>;
+
+    pendingLossMintId(overrides?: CallOverrides): Promise<BigNumber>;
+
+    pendingLossMintUsersRemaining(
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
 
     previewDeposit(
       assets: BigNumberish,
@@ -1634,9 +1833,16 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
 
     symbol(overrides?: CallOverrides): Promise<BigNumber>;
 
+    syncTrancheUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     totalAssets(overrides?: CallOverrides): Promise<BigNumber>;
 
     totalSupply(overrides?: CallOverrides): Promise<BigNumber>;
+
+    trancheUserCount(overrides?: CallOverrides): Promise<BigNumber>;
 
     transfer(
       to: string,
@@ -1652,6 +1858,11 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     ): Promise<BigNumber>;
 
     userActiveAssets(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    userActiveShares(
       user: string,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
@@ -1753,6 +1964,13 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    isPendingLossMint(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    isTrancheUser(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
     lossDetails(
       lossId: BigNumberish,
       overrides?: CallOverrides
@@ -1789,6 +2007,12 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     ): Promise<PopulatedTransaction>;
 
     name(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    pendingLossMintId(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    pendingLossMintUsersRemaining(
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
 
     previewDeposit(
       assets: BigNumberish,
@@ -1867,9 +2091,16 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
 
     symbol(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
+    syncTrancheUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     totalAssets(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
     totalSupply(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    trancheUserCount(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
     transfer(
       to: string,
@@ -1885,6 +2116,11 @@ export interface ILendingPoolTrancheAbi extends BaseContract {
     ): Promise<PopulatedTransaction>;
 
     userActiveAssets(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    userActiveShares(
       user: string,
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;

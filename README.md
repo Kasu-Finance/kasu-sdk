@@ -117,7 +117,7 @@ You can also pass a whole `ChainConfigEntry` instead of a chain key.
 | Facade            | Methods                                                                                                                 | Purpose                         |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | `kasu.strategies` | `getAll()`, `getVisible()`, `getById()`, `getPlatformStats()`, `getPerformanceFeePercent()`, `calculateDepositLimits()`, `getRiskPerformance(poolId)`, `getOriginator(poolId)`, `getOriginatorHistory(poolId)`, `getRiskManagementGroups(poolId)`, `getPoolTvlHistory(poolId)`, `getPoolTvlHistoryWindow(poolId)` | Browse pools, APY, capacity, risk, originator, TVL history |
-| `kasu.deposits`   | `deposit()`, `withdraw()`, `withdrawMax()`, `buildKycParams()`, `isClearingPending()`                                   | Submit transactions             |
+| `kasu.deposits`   | `deposit()`, `withdraw()`, `withdrawMax()`, `getUserClaimableAssets(poolId, user)`, `claimAssets(poolId)`, `buildKycParams()`, `isClearingPending()` | Submit transactions; held payouts |
 | `kasu.portfolio`  | `getPositions()`, `getYieldHistory()`, `getTransactionHistory()`, `getRequestStates()`                                  | Lender balances, yield, per-cycle earnings (net, in the chain's own stable token), history |
 | `kasu.flows`      | `deposit(ports)`, `withdraw(ports?)`                                                                                    | Headless transaction pipelines  |
 | `kasu.calls`      | `requestWithdrawal(params)`, `cancelDepositRequest(poolId, dNftId)`, `cancelWithdrawalRequest(poolId, wNftId)`, `withdrawAtExpiry(poolId, lockId)` | Encoded calls for a sponsored relay (read, then encode — never sends) |
@@ -128,7 +128,10 @@ Multicall3 call, so every figure is from the same block (`blockNumber`). The
 level is `UserManager._userLoyaltyLevel`'s rule, recomputed and checked
 against the contract: locked value (rKSU × KSU price) over lent (active +
 pending), against the on-chain `loyaltyThresholds` — nothing hard-coded, so a
-third threshold is a fourth level. Every amount is an exact decimal string
+third threshold is a fourth level. The rKSU it counts is the balance held just
+before the current epoch's clearing window opens
+(`KSULocking.rKSUBalanceAt`; the current balance until then), and a KSU price
+outside the contract's range (`KSU_PRICE_MIN`..`KSU_PRICE_MAX`) is level 0. Every amount is an exact decimal string
 (computed with integers; requirements rounded UP to the smallest amount the
 contract accepts):
 
@@ -147,8 +150,9 @@ if (status.supported) {
 | `thresholdsBps` | On-chain thresholds, 100 = 1 % |
 | `ratioBps` | Locked value / lent, floored like the contract; `null` when nothing is lent |
 | `lockedKsu` | KASU locked, including any lock bonus |
-| `rKsu` | The locking weight the level counts — each lock mints `floor((KASU + bonus) × multiplier / 10 000)` |
-| `lockedValueUsd`, `ksuPriceUsd` | `rKsu × price`; the price the contract uses (`ksuEpochTokenPriceFresh`) |
+| `rKsu` | The locking weight held now — each lock mints `floor((KASU + bonus) × multiplier / 10 000)`; `additionalKsu` counts from it |
+| `levelRksu` | The rKSU this epoch's level counts (held before the clearing window opened); equals `rKsu` until the window opens |
+| `lockedValueUsd`, `ksuPriceUsd` | `levelRksu × price`; the price the contract uses (`ksuEpochTokenPriceFresh`) |
 | `lentUsd` | `{ active, pending, total }` in the deployment's stable token, as the level counts it now |
 | `requirementLentUsd` | The lent amount `levels[]` uses: the larger of `lentUsd.total` and active + pending tagged for the NEXT epoch (requests made in the clearing window) |
 | `bonusRatePerLevel[]` | `{ level, epochRate, annualPct }` — each level's KSU bonus (`annualPct` = epoch rate × `EPOCHS_IN_YEAR`, in percent) |
@@ -165,8 +169,8 @@ another lock, `ksuToLockFor(additionalRksu, rKSUMultiplier)` gives the exact
 amount (`_lock` floors what it mints, so never divide by a percentage in
 floats); a lock bonus only adds to what is minted. With nothing
 lent and nothing pending for the next epoch, any locked KASU is the top level
-(so a level needs `0.000000000000000001`); at a KSU price of 0 a level above 0
-is unreachable — or, if reached now, cannot be kept at the next clearing —
+(so a level needs `0.000000000000000001`); at a KSU price outside the
+contract's range (0 included) a level above 0 is unreachable — or, if reached now, cannot be kept at the next clearing —
 while something is lent or pending (`requiredRksu` and `additionalKsu` are
 `null`). If the SDK's level ever
 disagrees with `UserManager.userLoyaltyLevel` at the same block, it throws

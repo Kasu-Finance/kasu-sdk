@@ -38,81 +38,80 @@ export type EmergencyWithdrawInputStructOutput = [
   BigNumber
 ] & { user: string; lockId: BigNumber; withdrawAmount: BigNumber };
 
-export declare namespace IKSULocking {
-  export type LockPeriodDetailsStruct = {
-    rKSUMultiplier: BigNumberish;
-    ksuBonusMultiplier: BigNumberish;
-    isActive: boolean;
-  };
+export type LockPeriodDetailsStruct = {
+  rKSUMultiplier: BigNumberish;
+  ksuBonusMultiplier: BigNumberish;
+  isActive: boolean;
+};
 
-  export type LockPeriodDetailsStructOutput = [
-    BigNumber,
-    BigNumber,
-    boolean
-  ] & {
-    rKSUMultiplier: BigNumber;
-    ksuBonusMultiplier: BigNumber;
-    isActive: boolean;
-  };
+export type LockPeriodDetailsStructOutput = [BigNumber, BigNumber, boolean] & {
+  rKSUMultiplier: BigNumber;
+  ksuBonusMultiplier: BigNumber;
+  isActive: boolean;
+};
 
-  export type ERC20PermitPayloadStruct = {
-    value: BigNumberish;
-    deadline: BigNumberish;
-    v: BigNumberish;
-    r: BytesLike;
-    s: BytesLike;
-  };
+export type ERC20PermitPayloadStruct = {
+  value: BigNumberish;
+  deadline: BigNumberish;
+  v: BigNumberish;
+  r: BytesLike;
+  s: BytesLike;
+};
 
-  export type ERC20PermitPayloadStructOutput = [
-    BigNumber,
-    BigNumber,
-    number,
-    string,
-    string
-  ] & {
-    value: BigNumber;
-    deadline: BigNumber;
-    v: number;
-    r: string;
-    s: string;
-  };
+export type ERC20PermitPayloadStructOutput = [
+  BigNumber,
+  BigNumber,
+  number,
+  string,
+  string
+] & { value: BigNumber; deadline: BigNumber; v: number; r: string; s: string };
 
-  export type UserLockStruct = {
-    amount: BigNumberish;
-    rKSUAmount: BigNumberish;
-    rKSUMultiplier: BigNumberish;
-    startTime: BigNumberish;
-    lockPeriod: BigNumberish;
-  };
+export type UserLockStruct = {
+  amount: BigNumberish;
+  rKSUAmount: BigNumberish;
+  rKSUMultiplier: BigNumberish;
+  startTime: BigNumberish;
+  lockPeriod: BigNumberish;
+};
 
-  export type UserLockStructOutput = [
-    BigNumber,
-    BigNumber,
-    BigNumber,
-    BigNumber,
-    BigNumber
-  ] & {
-    amount: BigNumber;
-    rKSUAmount: BigNumber;
-    rKSUMultiplier: BigNumber;
-    startTime: BigNumber;
-    lockPeriod: BigNumber;
-  };
-}
+export type UserLockStructOutput = [
+  BigNumber,
+  BigNumber,
+  BigNumber,
+  BigNumber,
+  BigNumber
+] & {
+  amount: BigNumber;
+  rKSUAmount: BigNumber;
+  rKSUMultiplier: BigNumber;
+  startTime: BigNumber;
+  lockPeriod: BigNumber;
+};
 
 export interface IKSULockingAbiInterface extends utils.Interface {
   functions: {
+    "activateMaturedFeeShares()": FunctionFragment;
     "addLockPeriod(uint256,uint256,uint256)": FunctionFragment;
     "allowance(address,address)": FunctionFragment;
     "approve(address,uint256)": FunctionFragment;
     "balanceOf(address)": FunctionFragment;
+    "canAddressEmitFees(address)": FunctionFragment;
+    "canDistributeFees()": FunctionFragment;
+    "canSetFeeRecipient(address)": FunctionFragment;
     "claimFees()": FunctionFragment;
+    "disableFeesForUser(address)": FunctionFragment;
+    "eligibleRKSUForFees()": FunctionFragment;
     "emergencyWithdraw((address,uint256,uint256)[],address)": FunctionFragment;
     "emitFees(uint256)": FunctionFragment;
+    "enableFeesForUser(address)": FunctionFragment;
+    "isFeeRecipientEnabled(address)": FunctionFragment;
     "lock(uint256,uint256)": FunctionFragment;
     "lockDetails(uint256)": FunctionFragment;
     "lockWithPermit(uint256,uint256,(uint256,uint256,uint8,bytes32,bytes32))": FunctionFragment;
+    "rKSUBalanceAt(address,uint256)": FunctionFragment;
     "rewards(address)": FunctionFragment;
+    "setCanEmitFees(address,bool)": FunctionFragment;
+    "setCanSetFeeRecipient(address,bool)": FunctionFragment;
     "setKSULockBonus(address)": FunctionFragment;
     "totalSupply()": FunctionFragment;
     "transfer(address,uint256)": FunctionFragment;
@@ -120,21 +119,38 @@ export interface IKSULockingAbiInterface extends utils.Interface {
     "unlock(uint256,uint256)": FunctionFragment;
     "userLock(address,uint256)": FunctionFragment;
     "userTotalDeposits(address)": FunctionFragment;
+    "activeFeeShares()": FunctionFragment;
+    "isLegacyLock(address,uint256)": FunctionFragment;
+    "ksuToken()": FunctionFragment;
+    "legacyKsuToken()": FunctionFragment;
+    "legacyRKSUSupply()": FunctionFragment;
+    "userFeeShares(address)": FunctionFragment;
   };
 
   getFunction(
     nameOrSignatureOrTopic:
+      | "activateMaturedFeeShares"
       | "addLockPeriod"
       | "allowance"
       | "approve"
       | "balanceOf"
+      | "canAddressEmitFees"
+      | "canDistributeFees"
+      | "canSetFeeRecipient"
       | "claimFees"
+      | "disableFeesForUser"
+      | "eligibleRKSUForFees"
       | "emergencyWithdraw"
       | "emitFees"
+      | "enableFeesForUser"
+      | "isFeeRecipientEnabled"
       | "lock"
       | "lockDetails"
       | "lockWithPermit"
+      | "rKSUBalanceAt"
       | "rewards"
+      | "setCanEmitFees"
+      | "setCanSetFeeRecipient"
       | "setKSULockBonus"
       | "totalSupply"
       | "transfer"
@@ -142,8 +158,18 @@ export interface IKSULockingAbiInterface extends utils.Interface {
       | "unlock"
       | "userLock"
       | "userTotalDeposits"
+      | "activeFeeShares"
+      | "isLegacyLock"
+      | "ksuToken"
+      | "legacyKsuToken"
+      | "legacyRKSUSupply"
+      | "userFeeShares"
   ): FunctionFragment;
 
+  encodeFunctionData(
+    functionFragment: "activateMaturedFeeShares",
+    values?: undefined
+  ): string;
   encodeFunctionData(
     functionFragment: "addLockPeriod",
     values: [BigNumberish, BigNumberish, BigNumberish]
@@ -157,7 +183,27 @@ export interface IKSULockingAbiInterface extends utils.Interface {
     values: [string, BigNumberish]
   ): string;
   encodeFunctionData(functionFragment: "balanceOf", values: [string]): string;
+  encodeFunctionData(
+    functionFragment: "canAddressEmitFees",
+    values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "canDistributeFees",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "canSetFeeRecipient",
+    values: [string]
+  ): string;
   encodeFunctionData(functionFragment: "claimFees", values?: undefined): string;
+  encodeFunctionData(
+    functionFragment: "disableFeesForUser",
+    values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "eligibleRKSUForFees",
+    values?: undefined
+  ): string;
   encodeFunctionData(
     functionFragment: "emergencyWithdraw",
     values: [EmergencyWithdrawInputStruct[], string]
@@ -165,6 +211,14 @@ export interface IKSULockingAbiInterface extends utils.Interface {
   encodeFunctionData(
     functionFragment: "emitFees",
     values: [BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "enableFeesForUser",
+    values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "isFeeRecipientEnabled",
+    values: [string]
   ): string;
   encodeFunctionData(
     functionFragment: "lock",
@@ -176,9 +230,21 @@ export interface IKSULockingAbiInterface extends utils.Interface {
   ): string;
   encodeFunctionData(
     functionFragment: "lockWithPermit",
-    values: [BigNumberish, BigNumberish, IKSULocking.ERC20PermitPayloadStruct]
+    values: [BigNumberish, BigNumberish, ERC20PermitPayloadStruct]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "rKSUBalanceAt",
+    values: [string, BigNumberish]
   ): string;
   encodeFunctionData(functionFragment: "rewards", values: [string]): string;
+  encodeFunctionData(
+    functionFragment: "setCanEmitFees",
+    values: [string, boolean]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "setCanSetFeeRecipient",
+    values: [string, boolean]
+  ): string;
   encodeFunctionData(
     functionFragment: "setKSULockBonus",
     values: [string]
@@ -207,7 +273,32 @@ export interface IKSULockingAbiInterface extends utils.Interface {
     functionFragment: "userTotalDeposits",
     values: [string]
   ): string;
+  encodeFunctionData(
+    functionFragment: "activeFeeShares",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "isLegacyLock",
+    values: [string, BigNumberish]
+  ): string;
+  encodeFunctionData(functionFragment: "ksuToken", values?: undefined): string;
+  encodeFunctionData(
+    functionFragment: "legacyKsuToken",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "legacyRKSUSupply",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "userFeeShares",
+    values: [string]
+  ): string;
 
+  decodeFunctionResult(
+    functionFragment: "activateMaturedFeeShares",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "addLockPeriod",
     data: BytesLike
@@ -215,12 +306,40 @@ export interface IKSULockingAbiInterface extends utils.Interface {
   decodeFunctionResult(functionFragment: "allowance", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "approve", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "balanceOf", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "canAddressEmitFees",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "canDistributeFees",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "canSetFeeRecipient",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(functionFragment: "claimFees", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "disableFeesForUser",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "eligibleRKSUForFees",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "emergencyWithdraw",
     data: BytesLike
   ): Result;
   decodeFunctionResult(functionFragment: "emitFees", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "enableFeesForUser",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "isFeeRecipientEnabled",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(functionFragment: "lock", data: BytesLike): Result;
   decodeFunctionResult(
     functionFragment: "lockDetails",
@@ -230,7 +349,19 @@ export interface IKSULockingAbiInterface extends utils.Interface {
     functionFragment: "lockWithPermit",
     data: BytesLike
   ): Result;
+  decodeFunctionResult(
+    functionFragment: "rKSUBalanceAt",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(functionFragment: "rewards", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "setCanEmitFees",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "setCanSetFeeRecipient",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "setKSULockBonus",
     data: BytesLike
@@ -250,12 +381,40 @@ export interface IKSULockingAbiInterface extends utils.Interface {
     functionFragment: "userTotalDeposits",
     data: BytesLike
   ): Result;
+  decodeFunctionResult(
+    functionFragment: "activeFeeShares",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "isLegacyLock",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(functionFragment: "ksuToken", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "legacyKsuToken",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "legacyRKSUSupply",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "userFeeShares",
+    data: BytesLike
+  ): Result;
 
   events: {
     "Approval(address,address,uint256)": EventFragment;
+    "CanEmitFessSet(address,bool)": EventFragment;
+    "CanSetFeeRecipientSet(address,bool)": EventFragment;
     "EmergencyWithdraw(address,uint256,uint256,uint256,address)": EventFragment;
     "FeesClaimed(address,uint256)": EventFragment;
+    "FeesDisabledForUser(address)": EventFragment;
     "FeesEmitted(address,uint256)": EventFragment;
+    "FeesEnabledForUser(address)": EventFragment;
+    "KsuTokenMigrated(address,address)": EventFragment;
+    "LegacyLockWithdrawn(address,uint256,address,uint256,address)": EventFragment;
+    "LegacyStateSettled(address,uint256,uint256,uint256)": EventFragment;
     "LockPeriodAdded(uint256,uint256,uint256)": EventFragment;
     "Transfer(address,address,uint256)": EventFragment;
     "UserLocked(address,uint256,uint256,uint256,uint256,uint256)": EventFragment;
@@ -263,9 +422,16 @@ export interface IKSULockingAbiInterface extends utils.Interface {
   };
 
   getEvent(nameOrSignatureOrTopic: "Approval"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "CanEmitFessSet"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "CanSetFeeRecipientSet"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "EmergencyWithdraw"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "FeesClaimed"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "FeesDisabledForUser"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "FeesEmitted"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "FeesEnabledForUser"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "KsuTokenMigrated"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "LegacyLockWithdrawn"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "LegacyStateSettled"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LockPeriodAdded"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "Transfer"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "UserLocked"): EventFragment;
@@ -283,6 +449,29 @@ export type ApprovalEvent = TypedEvent<
 >;
 
 export type ApprovalEventFilter = TypedEventFilter<ApprovalEvent>;
+
+export interface CanEmitFessSetEventObject {
+  feeEmitter: string;
+  canEmitFees: boolean;
+}
+export type CanEmitFessSetEvent = TypedEvent<
+  [string, boolean],
+  CanEmitFessSetEventObject
+>;
+
+export type CanEmitFessSetEventFilter = TypedEventFilter<CanEmitFessSetEvent>;
+
+export interface CanSetFeeRecipientSetEventObject {
+  feeRecipientSetter: string;
+  canSetFeeRecipient: boolean;
+}
+export type CanSetFeeRecipientSetEvent = TypedEvent<
+  [string, boolean],
+  CanSetFeeRecipientSetEventObject
+>;
+
+export type CanSetFeeRecipientSetEventFilter =
+  TypedEventFilter<CanSetFeeRecipientSetEvent>;
 
 export interface EmergencyWithdrawEventObject {
   user: string;
@@ -310,6 +499,17 @@ export type FeesClaimedEvent = TypedEvent<
 
 export type FeesClaimedEventFilter = TypedEventFilter<FeesClaimedEvent>;
 
+export interface FeesDisabledForUserEventObject {
+  user: string;
+}
+export type FeesDisabledForUserEvent = TypedEvent<
+  [string],
+  FeesDisabledForUserEventObject
+>;
+
+export type FeesDisabledForUserEventFilter =
+  TypedEventFilter<FeesDisabledForUserEvent>;
+
 export interface FeesEmittedEventObject {
   user: string;
   amount: BigNumber;
@@ -320,6 +520,58 @@ export type FeesEmittedEvent = TypedEvent<
 >;
 
 export type FeesEmittedEventFilter = TypedEventFilter<FeesEmittedEvent>;
+
+export interface FeesEnabledForUserEventObject {
+  user: string;
+}
+export type FeesEnabledForUserEvent = TypedEvent<
+  [string],
+  FeesEnabledForUserEventObject
+>;
+
+export type FeesEnabledForUserEventFilter =
+  TypedEventFilter<FeesEnabledForUserEvent>;
+
+export interface KsuTokenMigratedEventObject {
+  oldKsuToken: string;
+  newKsuToken: string;
+}
+export type KsuTokenMigratedEvent = TypedEvent<
+  [string, string],
+  KsuTokenMigratedEventObject
+>;
+
+export type KsuTokenMigratedEventFilter =
+  TypedEventFilter<KsuTokenMigratedEvent>;
+
+export interface LegacyLockWithdrawnEventObject {
+  user: string;
+  lockId: BigNumber;
+  legacyKsuToken: string;
+  amount: BigNumber;
+  receiver: string;
+}
+export type LegacyLockWithdrawnEvent = TypedEvent<
+  [string, BigNumber, string, BigNumber, string],
+  LegacyLockWithdrawnEventObject
+>;
+
+export type LegacyLockWithdrawnEventFilter =
+  TypedEventFilter<LegacyLockWithdrawnEvent>;
+
+export interface LegacyStateSettledEventObject {
+  user: string;
+  legacyLocks: BigNumber;
+  rKSUBurned: BigNumber;
+  feesBooked: BigNumber;
+}
+export type LegacyStateSettledEvent = TypedEvent<
+  [string, BigNumber, BigNumber, BigNumber],
+  LegacyStateSettledEventObject
+>;
+
+export type LegacyStateSettledEventFilter =
+  TypedEventFilter<LegacyStateSettledEvent>;
 
 export interface LockPeriodAddedEventObject {
   lockPeriod: BigNumber;
@@ -400,6 +652,10 @@ export interface IKSULockingAbi extends BaseContract {
   removeListener: OnEvent<this>;
 
   functions: {
+    activateMaturedFeeShares(
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     addLockPeriod(
       lockPeriod: BigNumberish,
       rKSUMultiplier: BigNumberish,
@@ -421,9 +677,28 @@ export interface IKSULockingAbi extends BaseContract {
 
     balanceOf(account: string, overrides?: CallOverrides): Promise<[BigNumber]>;
 
+    canAddressEmitFees(
+      feeEmitter: string,
+      overrides?: CallOverrides
+    ): Promise<[boolean] & { canEmitFees: boolean }>;
+
+    canDistributeFees(overrides?: CallOverrides): Promise<[boolean]>;
+
+    canSetFeeRecipient(
+      feeRecipientSetter: string,
+      overrides?: CallOverrides
+    ): Promise<[boolean] & { canSet: boolean }>;
+
     claimFees(
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
+
+    disableFeesForUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    eligibleRKSUForFees(overrides?: CallOverrides): Promise<[BigNumber]>;
 
     emergencyWithdraw(
       emergencyWithdrawInput: EmergencyWithdrawInputStruct[],
@@ -436,6 +711,16 @@ export interface IKSULockingAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    enableFeesForUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    isFeeRecipientEnabled(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<[boolean] & { isEnabled: boolean }>;
+
     lock(
       amount: BigNumberish,
       lockPeriod: BigNumberish,
@@ -445,16 +730,34 @@ export interface IKSULockingAbi extends BaseContract {
     lockDetails(
       lockPeriod: BigNumberish,
       overrides?: CallOverrides
-    ): Promise<[IKSULocking.LockPeriodDetailsStructOutput]>;
+    ): Promise<[LockPeriodDetailsStructOutput]>;
 
     lockWithPermit(
       amount: BigNumberish,
       lockPeriod: BigNumberish,
-      ksuPermit: IKSULocking.ERC20PermitPayloadStruct,
+      ksuPermit: ERC20PermitPayloadStruct,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    rKSUBalanceAt(
+      user: string,
+      timestamp: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
     rewards(user: string, overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    setCanEmitFees(
+      feeEmitter: string,
+      canEmitFees: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    setCanSetFeeRecipient(
+      feeRecipientSetter: string,
+      canSet: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
 
     setKSULockBonus(
       ksuBonusTokens_: string,
@@ -486,13 +789,38 @@ export interface IKSULockingAbi extends BaseContract {
       arg0: string,
       arg1: BigNumberish,
       overrides?: CallOverrides
-    ): Promise<[IKSULocking.UserLockStructOutput]>;
+    ): Promise<[UserLockStructOutput]>;
 
     userTotalDeposits(
       arg0: string,
       overrides?: CallOverrides
     ): Promise<[BigNumber]>;
+
+    activeFeeShares(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    isLegacyLock(
+      user: string,
+      userLockId: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[boolean]>;
+
+    ksuToken(overrides?: CallOverrides): Promise<[string]>;
+
+    legacyKsuToken(overrides?: CallOverrides): Promise<[string]>;
+
+    legacyRKSUSupply(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    userFeeShares(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<
+      [BigNumber, BigNumber] & { active: BigNumber; warming: BigNumber }
+    >;
   };
+
+  activateMaturedFeeShares(
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
 
   addLockPeriod(
     lockPeriod: BigNumberish,
@@ -515,9 +843,28 @@ export interface IKSULockingAbi extends BaseContract {
 
   balanceOf(account: string, overrides?: CallOverrides): Promise<BigNumber>;
 
+  canAddressEmitFees(
+    feeEmitter: string,
+    overrides?: CallOverrides
+  ): Promise<boolean>;
+
+  canDistributeFees(overrides?: CallOverrides): Promise<boolean>;
+
+  canSetFeeRecipient(
+    feeRecipientSetter: string,
+    overrides?: CallOverrides
+  ): Promise<boolean>;
+
   claimFees(
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
+
+  disableFeesForUser(
+    user: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  eligibleRKSUForFees(overrides?: CallOverrides): Promise<BigNumber>;
 
   emergencyWithdraw(
     emergencyWithdrawInput: EmergencyWithdrawInputStruct[],
@@ -530,6 +877,16 @@ export interface IKSULockingAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  enableFeesForUser(
+    user: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  isFeeRecipientEnabled(
+    user: string,
+    overrides?: CallOverrides
+  ): Promise<boolean>;
+
   lock(
     amount: BigNumberish,
     lockPeriod: BigNumberish,
@@ -539,16 +896,34 @@ export interface IKSULockingAbi extends BaseContract {
   lockDetails(
     lockPeriod: BigNumberish,
     overrides?: CallOverrides
-  ): Promise<IKSULocking.LockPeriodDetailsStructOutput>;
+  ): Promise<LockPeriodDetailsStructOutput>;
 
   lockWithPermit(
     amount: BigNumberish,
     lockPeriod: BigNumberish,
-    ksuPermit: IKSULocking.ERC20PermitPayloadStruct,
+    ksuPermit: ERC20PermitPayloadStruct,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  rKSUBalanceAt(
+    user: string,
+    timestamp: BigNumberish,
+    overrides?: CallOverrides
+  ): Promise<BigNumber>;
+
   rewards(user: string, overrides?: CallOverrides): Promise<BigNumber>;
+
+  setCanEmitFees(
+    feeEmitter: string,
+    canEmitFees: boolean,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  setCanSetFeeRecipient(
+    feeRecipientSetter: string,
+    canSet: boolean,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
 
   setKSULockBonus(
     ksuBonusTokens_: string,
@@ -580,14 +955,37 @@ export interface IKSULockingAbi extends BaseContract {
     arg0: string,
     arg1: BigNumberish,
     overrides?: CallOverrides
-  ): Promise<IKSULocking.UserLockStructOutput>;
+  ): Promise<UserLockStructOutput>;
 
   userTotalDeposits(
     arg0: string,
     overrides?: CallOverrides
   ): Promise<BigNumber>;
 
+  activeFeeShares(overrides?: CallOverrides): Promise<BigNumber>;
+
+  isLegacyLock(
+    user: string,
+    userLockId: BigNumberish,
+    overrides?: CallOverrides
+  ): Promise<boolean>;
+
+  ksuToken(overrides?: CallOverrides): Promise<string>;
+
+  legacyKsuToken(overrides?: CallOverrides): Promise<string>;
+
+  legacyRKSUSupply(overrides?: CallOverrides): Promise<BigNumber>;
+
+  userFeeShares(
+    user: string,
+    overrides?: CallOverrides
+  ): Promise<
+    [BigNumber, BigNumber] & { active: BigNumber; warming: BigNumber }
+  >;
+
   callStatic: {
+    activateMaturedFeeShares(overrides?: CallOverrides): Promise<void>;
+
     addLockPeriod(
       lockPeriod: BigNumberish,
       rKSUMultiplier: BigNumberish,
@@ -609,7 +1007,23 @@ export interface IKSULockingAbi extends BaseContract {
 
     balanceOf(account: string, overrides?: CallOverrides): Promise<BigNumber>;
 
+    canAddressEmitFees(
+      feeEmitter: string,
+      overrides?: CallOverrides
+    ): Promise<boolean>;
+
+    canDistributeFees(overrides?: CallOverrides): Promise<boolean>;
+
+    canSetFeeRecipient(
+      feeRecipientSetter: string,
+      overrides?: CallOverrides
+    ): Promise<boolean>;
+
     claimFees(overrides?: CallOverrides): Promise<BigNumber>;
+
+    disableFeesForUser(user: string, overrides?: CallOverrides): Promise<void>;
+
+    eligibleRKSUForFees(overrides?: CallOverrides): Promise<BigNumber>;
 
     emergencyWithdraw(
       emergencyWithdrawInput: EmergencyWithdrawInputStruct[],
@@ -618,6 +1032,13 @@ export interface IKSULockingAbi extends BaseContract {
     ): Promise<void>;
 
     emitFees(amount: BigNumberish, overrides?: CallOverrides): Promise<void>;
+
+    enableFeesForUser(user: string, overrides?: CallOverrides): Promise<void>;
+
+    isFeeRecipientEnabled(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<boolean>;
 
     lock(
       amount: BigNumberish,
@@ -628,16 +1049,34 @@ export interface IKSULockingAbi extends BaseContract {
     lockDetails(
       lockPeriod: BigNumberish,
       overrides?: CallOverrides
-    ): Promise<IKSULocking.LockPeriodDetailsStructOutput>;
+    ): Promise<LockPeriodDetailsStructOutput>;
 
     lockWithPermit(
       amount: BigNumberish,
       lockPeriod: BigNumberish,
-      ksuPermit: IKSULocking.ERC20PermitPayloadStruct,
+      ksuPermit: ERC20PermitPayloadStruct,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    rKSUBalanceAt(
+      user: string,
+      timestamp: BigNumberish,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
     rewards(user: string, overrides?: CallOverrides): Promise<BigNumber>;
+
+    setCanEmitFees(
+      feeEmitter: string,
+      canEmitFees: boolean,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    setCanSetFeeRecipient(
+      feeRecipientSetter: string,
+      canSet: boolean,
+      overrides?: CallOverrides
+    ): Promise<void>;
 
     setKSULockBonus(
       ksuBonusTokens_: string,
@@ -669,12 +1108,33 @@ export interface IKSULockingAbi extends BaseContract {
       arg0: string,
       arg1: BigNumberish,
       overrides?: CallOverrides
-    ): Promise<IKSULocking.UserLockStructOutput>;
+    ): Promise<UserLockStructOutput>;
 
     userTotalDeposits(
       arg0: string,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
+
+    activeFeeShares(overrides?: CallOverrides): Promise<BigNumber>;
+
+    isLegacyLock(
+      user: string,
+      userLockId: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<boolean>;
+
+    ksuToken(overrides?: CallOverrides): Promise<string>;
+
+    legacyKsuToken(overrides?: CallOverrides): Promise<string>;
+
+    legacyRKSUSupply(overrides?: CallOverrides): Promise<BigNumber>;
+
+    userFeeShares(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<
+      [BigNumber, BigNumber] & { active: BigNumber; warming: BigNumber }
+    >;
   };
 
   filters: {
@@ -688,6 +1148,24 @@ export interface IKSULockingAbi extends BaseContract {
       spender?: string | null,
       value?: null
     ): ApprovalEventFilter;
+
+    "CanEmitFessSet(address,bool)"(
+      feeEmitter?: string | null,
+      canEmitFees?: null
+    ): CanEmitFessSetEventFilter;
+    CanEmitFessSet(
+      feeEmitter?: string | null,
+      canEmitFees?: null
+    ): CanEmitFessSetEventFilter;
+
+    "CanSetFeeRecipientSet(address,bool)"(
+      feeRecipientSetter?: string | null,
+      canSetFeeRecipient?: null
+    ): CanSetFeeRecipientSetEventFilter;
+    CanSetFeeRecipientSet(
+      feeRecipientSetter?: string | null,
+      canSetFeeRecipient?: null
+    ): CanSetFeeRecipientSetEventFilter;
 
     "EmergencyWithdraw(address,uint256,uint256,uint256,address)"(
       user?: string | null,
@@ -710,11 +1188,58 @@ export interface IKSULockingAbi extends BaseContract {
     ): FeesClaimedEventFilter;
     FeesClaimed(user?: string | null, amount?: null): FeesClaimedEventFilter;
 
+    "FeesDisabledForUser(address)"(
+      user?: string | null
+    ): FeesDisabledForUserEventFilter;
+    FeesDisabledForUser(user?: string | null): FeesDisabledForUserEventFilter;
+
     "FeesEmitted(address,uint256)"(
       user?: string | null,
       amount?: null
     ): FeesEmittedEventFilter;
     FeesEmitted(user?: string | null, amount?: null): FeesEmittedEventFilter;
+
+    "FeesEnabledForUser(address)"(
+      user?: string | null
+    ): FeesEnabledForUserEventFilter;
+    FeesEnabledForUser(user?: string | null): FeesEnabledForUserEventFilter;
+
+    "KsuTokenMigrated(address,address)"(
+      oldKsuToken?: string | null,
+      newKsuToken?: string | null
+    ): KsuTokenMigratedEventFilter;
+    KsuTokenMigrated(
+      oldKsuToken?: string | null,
+      newKsuToken?: string | null
+    ): KsuTokenMigratedEventFilter;
+
+    "LegacyLockWithdrawn(address,uint256,address,uint256,address)"(
+      user?: string | null,
+      lockId?: BigNumberish | null,
+      legacyKsuToken?: string | null,
+      amount?: null,
+      receiver?: null
+    ): LegacyLockWithdrawnEventFilter;
+    LegacyLockWithdrawn(
+      user?: string | null,
+      lockId?: BigNumberish | null,
+      legacyKsuToken?: string | null,
+      amount?: null,
+      receiver?: null
+    ): LegacyLockWithdrawnEventFilter;
+
+    "LegacyStateSettled(address,uint256,uint256,uint256)"(
+      user?: string | null,
+      legacyLocks?: null,
+      rKSUBurned?: null,
+      feesBooked?: null
+    ): LegacyStateSettledEventFilter;
+    LegacyStateSettled(
+      user?: string | null,
+      legacyLocks?: null,
+      rKSUBurned?: null,
+      feesBooked?: null
+    ): LegacyStateSettledEventFilter;
 
     "LockPeriodAdded(uint256,uint256,uint256)"(
       lockPeriod?: BigNumberish | null,
@@ -770,6 +1295,10 @@ export interface IKSULockingAbi extends BaseContract {
   };
 
   estimateGas: {
+    activateMaturedFeeShares(
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     addLockPeriod(
       lockPeriod: BigNumberish,
       rKSUMultiplier: BigNumberish,
@@ -791,7 +1320,26 @@ export interface IKSULockingAbi extends BaseContract {
 
     balanceOf(account: string, overrides?: CallOverrides): Promise<BigNumber>;
 
+    canAddressEmitFees(
+      feeEmitter: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    canDistributeFees(overrides?: CallOverrides): Promise<BigNumber>;
+
+    canSetFeeRecipient(
+      feeRecipientSetter: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     claimFees(overrides?: Overrides & { from?: string }): Promise<BigNumber>;
+
+    disableFeesForUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    eligibleRKSUForFees(overrides?: CallOverrides): Promise<BigNumber>;
 
     emergencyWithdraw(
       emergencyWithdrawInput: EmergencyWithdrawInputStruct[],
@@ -802,6 +1350,16 @@ export interface IKSULockingAbi extends BaseContract {
     emitFees(
       amount: BigNumberish,
       overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    enableFeesForUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    isFeeRecipientEnabled(
+      user: string,
+      overrides?: CallOverrides
     ): Promise<BigNumber>;
 
     lock(
@@ -818,11 +1376,29 @@ export interface IKSULockingAbi extends BaseContract {
     lockWithPermit(
       amount: BigNumberish,
       lockPeriod: BigNumberish,
-      ksuPermit: IKSULocking.ERC20PermitPayloadStruct,
+      ksuPermit: ERC20PermitPayloadStruct,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
+    rKSUBalanceAt(
+      user: string,
+      timestamp: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     rewards(user: string, overrides?: CallOverrides): Promise<BigNumber>;
+
+    setCanEmitFees(
+      feeEmitter: string,
+      canEmitFees: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    setCanSetFeeRecipient(
+      feeRecipientSetter: string,
+      canSet: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
 
     setKSULockBonus(
       ksuBonusTokens_: string,
@@ -860,9 +1436,29 @@ export interface IKSULockingAbi extends BaseContract {
       arg0: string,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
+
+    activeFeeShares(overrides?: CallOverrides): Promise<BigNumber>;
+
+    isLegacyLock(
+      user: string,
+      userLockId: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    ksuToken(overrides?: CallOverrides): Promise<BigNumber>;
+
+    legacyKsuToken(overrides?: CallOverrides): Promise<BigNumber>;
+
+    legacyRKSUSupply(overrides?: CallOverrides): Promise<BigNumber>;
+
+    userFeeShares(user: string, overrides?: CallOverrides): Promise<BigNumber>;
   };
 
   populateTransaction: {
+    activateMaturedFeeShares(
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     addLockPeriod(
       lockPeriod: BigNumberish,
       rKSUMultiplier: BigNumberish,
@@ -887,8 +1483,29 @@ export interface IKSULockingAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    canAddressEmitFees(
+      feeEmitter: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    canDistributeFees(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    canSetFeeRecipient(
+      feeRecipientSetter: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
     claimFees(
       overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    disableFeesForUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    eligibleRKSUForFees(
+      overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
     emergencyWithdraw(
@@ -900,6 +1517,16 @@ export interface IKSULockingAbi extends BaseContract {
     emitFees(
       amount: BigNumberish,
       overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    enableFeesForUser(
+      user: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    isFeeRecipientEnabled(
+      user: string,
+      overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
     lock(
@@ -916,13 +1543,31 @@ export interface IKSULockingAbi extends BaseContract {
     lockWithPermit(
       amount: BigNumberish,
       lockPeriod: BigNumberish,
-      ksuPermit: IKSULocking.ERC20PermitPayloadStruct,
+      ksuPermit: ERC20PermitPayloadStruct,
       overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    rKSUBalanceAt(
+      user: string,
+      timestamp: BigNumberish,
+      overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
     rewards(
       user: string,
       overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    setCanEmitFees(
+      feeEmitter: string,
+      canEmitFees: boolean,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    setCanSetFeeRecipient(
+      feeRecipientSetter: string,
+      canSet: boolean,
+      overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
     setKSULockBonus(
@@ -959,6 +1604,25 @@ export interface IKSULockingAbi extends BaseContract {
 
     userTotalDeposits(
       arg0: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    activeFeeShares(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    isLegacyLock(
+      user: string,
+      userLockId: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    ksuToken(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    legacyKsuToken(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    legacyRKSUSupply(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    userFeeShares(
+      user: string,
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
   };

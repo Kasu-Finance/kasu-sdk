@@ -383,6 +383,39 @@ export class UserLending {
         );
     }
 
+    /**
+     * A lender's HELD payouts in one pool, in the stable token's base units:
+     * `LendingPoolManager.userClaimableAssets(lendingPool, user)` — withdrawal
+     * payouts held in the lending pool plus deposit refunds held in the
+     * pending pool.
+     *
+     * Since the 2026-11 contract upgrade a clearing that cannot transfer a
+     * payout to a lender (the token refused it, e.g. a blocked address) books
+     * it as paid and HOLDS it for the lender instead of stopping the clearing.
+     * Read on-chain, never from the subgraph, so it works whatever subgraph
+     * version is serving.
+     */
+    async getUserClaimableAssets(
+        lendingPool: string,
+        user: string,
+    ): Promise<BigNumber> {
+        return await this._lendingPoolManagerAbi.userClaimableAssets(
+            lendingPool,
+            user,
+        );
+    }
+
+    /**
+     * Claim every payout held for the CALLER in `lendingPool` (both pools'
+     * balances, in one call): `LendingPoolManager.claimAssets(lendingPool)`.
+     * The funds go to the connected wallet — the contract takes no recipient,
+     * and there is deliberately none here. Reverts with `NoAssetsToClaim`
+     * when nothing is held; read `getUserClaimableAssets` first.
+     */
+    async claimAssets(lendingPool: string): Promise<ContractTransaction> {
+        return await this._lendingPoolManagerAbi.claimAssets(lendingPool);
+    }
+
     async getUserRequests(
         userAddress: `0x${string}`,
         epochId: string,

@@ -38,6 +38,11 @@ describe('CHAIN_CONFIGS', () => {
         expect(base.chainId).toBe(8453);
         expect(base.isLiteDeployment).toBe(false);
         expect(base.contracts.KSUToken).toBeDefined();
+        // The KASU token the locking contract reads (`KSULocking.ksuToken()`),
+        // not the retired KSU proxy.
+        expect(base.contracts.KSUToken).toBe(
+            '0xCa506b64bD6bba01BA5f166B6d8DB99b8415ca50',
+        );
         expect(base.contracts.KasuNFTs).toBeDefined();
     });
 

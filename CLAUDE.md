@@ -156,6 +156,9 @@ on an existing one.
 
 - KSU token, locking, loyalty rewards enabled
 - `KSUToken` and `KasuNFTs` contract addresses required
+- `KSUToken` is the KASU token (`0xCa506b64…ca50`), the one `KSULocking.ksuToken()`
+  and `KSULockBonus.ksuToken()` return since the 2026-11 contract upgrade. The
+  earlier KSU proxy is used by no contract and appears nowhere in this SDK.
 - `isLiteDeployment: false`
 
 **Lite Deployment** (XDC):
@@ -362,7 +365,7 @@ they were duplicated across the applications, and the copies drifted.
 | `batch-proof.ts`          | Pin a deposit batch to its run; prove a deposit (or one executed operation) in a handleOps receipt |
 | `sponsored-calls.ts`      | Encode the single calls a sponsored relay carries (LPM requests, stable `transfer`), with their `kind` |
 | `explorer-urls.ts`        | `explorerTxUrl` / `explorerAddressUrl` — explorer links from a validated hash or address only |
-| `loyalty.ts`              | `UserManager._userLoyaltyLevel` restated in `bigint` (`loyaltyLevelOf`, `loyaltyRatioBps`, `rKsuValue` — both floor divisions of `_rKSUInUSDC` as one by 1e30), and its inverse rounded UP (`requiredLockedValue` = ceil(T × lent / 10 000), `requiredRksuFor` = ceil(V × 1e30 / price); 0 for T = 0, 1 wei with nothing lent, `null` at price 0; `ksuToLockFor` = ceil(rKSU × 10 000 / multiplier), because `_lock` floors what it mints); `buildLoyaltyStatus` → the `kasu.loyalty.getStatus` shape. Exact decimal strings, never floats |
+| `loyalty.ts`              | `UserManager._userLoyaltyLevel` restated in `bigint` (`loyaltyLevelOf`, `loyaltyRatioBps`, `rKsuValue` — both floor divisions of `_rKSUInUSDC` as one by 1e30), and its inverse rounded UP (`requiredLockedValue` = ceil(T × lent / 10 000), `requiredRksuFor` = ceil(V × 1e30 / price); 0 for T = 0, 1 wei with nothing lent, `null` at a price outside `KSU_PRICE_MIN`..`KSU_PRICE_MAX` (level 0 on chain, `isUsableKsuPrice`); `ksuToLockFor` = ceil(rKSU × 10 000 / multiplier), because `_lock` floors what it mints); `buildLoyaltyStatus` → the `kasu.loyalty.getStatus` shape. Exact decimal strings, never floats |
 
 `yield-history.ts` holds the ONE per-epoch yield formula, and
 `services/Portfolio/yield-history.ts` the ONE per-position selection,
@@ -505,6 +508,21 @@ a verified sender, daily caps — lives in the relay and is not restated here.
 amount or `'max'` to shares through the same `UserLending` helpers the direct
 withdrawal path uses, and targets the chain config's `LendingPoolManager`.
 
+### Held payouts are read on-chain
+
+Since the 2026-11 contract upgrade a clearing that cannot transfer a payout to
+a lender (a withdrawal payout, or a rejected deposit's refund) books it as paid
+and HOLDS it in the pool for the lender, instead of stopping the clearing.
+`UserLending.getUserClaimableAssets(pool, user)` /
+`kasu.deposits.getUserClaimableAssets` read
+`LendingPoolManager.userClaimableAssets` (both pools' balances), and
+`claimAssets(pool)` sends `LendingPoolManager.claimAssets(pool)`: one argument,
+funds to the CALLER. There is no recipient parameter and there must never be
+one — only the Kasu multisig can pay held assets elsewhere
+(`redirectHeldAssets`). The read is on-chain on purpose: the subgraph's
+`LendingPoolUserHeldAssets` exists only from the 2026-11 subgraph versions,
+and the SDK's subgraph URL is a tag that may still serve an older version.
+
 ### Loyalty levels are read, never assumed
 
 `SystemVariables.loyaltyThresholds()` and
@@ -512,11 +530,18 @@ withdrawal path uses, and targets the chain config's `LendingPoolManager`.
 `MAX_ADDITIONAL_LOYALTY_LEVELS` = 10 thresholds), so no threshold or bonus is
 a constant here. `kasu.loyalty.getStatus` (`facade/loyalty.ts`) reads them,
 the price (`ksuEpochTokenPriceFresh`, the one the contract's own level read
-uses), rKSU, KASU locked, the lent total (current epoch, and next epoch for
+uses), rKSU now (`balanceOf`) and the rKSU the level counts
+(`rKSUBalanceAt(user, T)`, T = `nextEpochStartTimestamp` −
+`clearingPeriodLength` − 1, the contract's REFIX-5 rule since the 2026-11
+upgrade), KASU locked, the lent total (current epoch, and next epoch for
 `requirementLentUsd`, the basis of every requirement) and `userLoyaltyLevel` in ONE
 Multicall3 `aggregate3` (canonical address, `allowFailure: false`, rates for
-levels 0..10) — one block, one round trip, and no `getBlockNumber`-then-
-`blockTag` race on a load-balanced public RPC. It recomputes the level and
+levels 0..10) — one block, and no `getBlockNumber`-then-`blockTag` race on a
+load-balanced public RPC. T needs the schedule first, so a small multicall
+reads `nextEpochStartTimestamp` and `clearingPeriodLength` before it; the main
+call reads them again and is redone once if they moved (an epoch boundary),
+then throws. The level and ratio use the counted rKSU; `additionalKsu` starts
+from the rKSU held now, because a new lock adds to it. It recomputes the level and
 throws `LoyaltyLevelMismatchError` when it disagrees with the contract.
 `Locking.getLoyaltySchedule()` reads the same two lists for the older
 float path (`getUserLocks`, `Portfolio.calculateWeeklyKsuBonusRewards`).
@@ -1008,7 +1033,18 @@ ABIs are stored in `abis/*.json`. When contract interfaces change:
 2. Run `npm run build-tc` to regenerate typechain bindings
 3. Update service code if method signatures changed
 
-### ABI Files (21 total)
+Since 2.19.0 each file is the upgraded kasu-contracts artifact (`out/<Name>.sol/<Name>.json`)
+of the contract it is named after: the IMPLEMENTATION for `IClearingCoordinator`
+(`ClearingCoordinator`), `IKasuAllowList`, `IKasuController`, `ILendingPool`,
+`ILendingPoolManager`, `IPendingPool`, `IFixedTermDeposit`, `KSULockBonus`,
+`KasuPoolExternalTVL` and `Swapper`; the interface for the rest, plus
+`ksuToken`, `legacyKsuToken`, `legacyRKSUSupply`, `isLegacyLock`,
+`activeFeeShares`, `userFeeShares` and `canDistributeFees` from `KSULocking` in
+`IKSULocking`. `IPendingPool` and `IFixedTermDeposit` exist for the revert
+decoder (`domain/revert-errors.ts`), which reads the errors of every contract a
+lender's call reaches.
+
+### ABI Files
 
 ```
 Core Lending:
@@ -1026,6 +1062,10 @@ KSU Locking/Rewards:
 User Management:
 ├── IUserManager.abi.json
 ├── IKasuAllowList.abi.json
+
+Lender call path (revert decoding):
+├── IPendingPool.abi.json
+├── IFixedTermDeposit.abi.json
 
 System:
 ├── ISystemVariables.abi.json

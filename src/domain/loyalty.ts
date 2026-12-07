@@ -6,7 +6,11 @@
  * `src/core/UserManager.sol`):
  *
  * ```
+ * price outside [KSU_PRICE_MIN, KSU_PRICE_MAX] (1e12 … 1e24)  → level 0, whatever else
  * lent   = active + pending deposits, all of the user's pools, current epoch   (stable base units)
+ * rKSU   = KSULocking.rKSUBalanceAt(user, T), T = nextEpochStartTimestamp
+ *          − clearingPeriodLength − 1: the rKSU held just before this epoch's
+ *          clearing window opens (the current balance while T is in the future)
  * value  = rKSU × price / 1e18 / 1e12                                           (_rKSUInUSDC, floored)
  * ratio  = value × 10_000 / lent                                                (FULL_PERCENT, floored)
  *          lent = 0 and rKSU > 0  → ratio = type(uint256).max  (the top level)
@@ -42,6 +46,19 @@ export const KSU_DECIMALS = 18;
 /** `ksuEpochTokenPriceFresh` is priced with this many decimals (`KSU_PRICE_MULTIPLIER`). */
 export const KSU_PRICE_DECIMALS = 18;
 
+/**
+ * `KSU_PRICE_MIN` / `KSU_PRICE_MAX` (kasu-contracts `Constants.sol`, 18
+ * decimals: 0.000001 to 1,000,000 USD). The contract treats a price outside
+ * this range as unusable: every lender is level 0 and earns no loyalty reward.
+ */
+export const KSU_PRICE_MIN = BigInt('1' + '0'.repeat(12));
+export const KSU_PRICE_MAX = BigInt('1' + '0'.repeat(24));
+
+/** True when the contract gives rKSU a value at this price. */
+export function isUsableKsuPrice(ksuPrice: bigint): boolean {
+    return ksuPrice >= KSU_PRICE_MIN && ksuPrice <= KSU_PRICE_MAX;
+}
+
 /** `loyaltyEpochRewardRates` are fixed-point with this many decimals (`INTEREST_RATE_FULL_PERCENT`). */
 export const LOYALTY_RATE_DECIMALS = 18;
 
@@ -69,8 +86,19 @@ export interface LoyaltyChainState {
     thresholdsBps: readonly bigint[];
     /** `SystemVariables.ksuEpochTokenPriceFresh()` — 18 decimals. */
     ksuPrice: bigint;
-    /** `KSULocking.balanceOf(user)` — rKSU, 18 decimals. */
+    /**
+     * `KSULocking.balanceOf(user)` — the rKSU held NOW, 18 decimals. More KASU
+     * locked adds to this, so the requirements (`additionalKsu`) start here.
+     */
     rKsu: bigint;
+    /**
+     * `KSULocking.rKSUBalanceAt(user, T)` — the rKSU the level of the current
+     * epoch counts (T: the second before this epoch's clearing window opens;
+     * the current balance while T is still ahead). Optional for callers that
+     * build a state by hand; it defaults to `rKsu`, which is what the chain
+     * returns until the window opens.
+     */
+    levelRksu?: bigint;
     /** `KSULocking.userTotalDeposits(user)` — KSU locked incl. bonus, 18 decimals. */
     lockedKsu: bigint;
     /** `UserManager.userTotalPendingAndActiveDepositedAmountForCurrentEpoch(user)`, stable base units. */
@@ -125,20 +153,26 @@ export interface LoyaltyLevelRequirement {
      * (`'0.000000000000000001'`): the lender needs to lock anything at all.
      */
     requiredLockedValueUsd: string;
-    /** `max(required − current locked value, 0)`. */
+    /**
+     * `max(required − current locked value, 0)`, the current value being
+     * today's rKSU (`balanceOf`) at today's price.
+     */
     additionalLockedValueUsd: string;
     /**
      * The smallest rKSU balance that reaches the level — the exact amount, in
      * rKSU, that `_userLoyaltyLevel` would count as enough. `null` when the
-     * level cannot be reached at the current price (a price of 0 makes every
-     * locked balance worth 0 while something is lent).
+     * level cannot be reached at the current price (a price outside
+     * [KSU_PRICE_MIN, KSU_PRICE_MAX] — 0 included — gives every lender level
+     * 0). Level 0 itself is always `'0'`.
      */
     requiredRksu: string | null;
     /**
      * How much more KASU must be LOCKED to reach the level: `max(requiredRksu
      * − rKSU, 0)` — `'0'` when the current rKSU already covers it, `null`
      * when it cannot be reached, or (for a level reached now) kept at the
-     * next clearing — a KSU price of 0 with something lent or pending.
+     * next clearing — a KSU price outside [KSU_PRICE_MIN, KSU_PRICE_MAX].
+     * Counted from the rKSU held NOW (`KSULocking.balanceOf`), because a new
+     * lock adds to that balance.
      *
      * Counted at full locking weight — a lock whose rKSU multiplier is
      * 100 % (the 720-day lock on Base) mints 1 rKSU per KASU, exactly. A
@@ -183,7 +217,7 @@ export interface LoyaltyStatusSupported {
     /** On-chain thresholds, FULL_PERCENT units (100 = 1 %). */
     thresholdsBps: number[];
     /**
-     * Locked value / lent, FULL_PERCENT units, floored like the contract.
+     * Locked value (of `levelRksu`) / lent, FULL_PERCENT units, floored like the contract.
      * `null` when nothing is lent: the contract then gives any rKSU the top
      * level and no rKSU level 0 (or the levels whose threshold is 0). Exact
      * below 2^53.
@@ -191,9 +225,16 @@ export interface LoyaltyStatusSupported {
     ratioBps: number | null;
     /** KASU locked, including any lock bonus (`KSULocking.userTotalDeposits`). */
     lockedKsu: string;
-    /** rKSU — the locking weight the level counts (`KSULocking.balanceOf`). */
+    /** rKSU held now (`KSULocking.balanceOf`). */
     rKsu: string;
-    /** rKSU × price, floored to the stable's base unit — the value the level counts. */
+    /**
+     * The rKSU this epoch's level counts (`KSULocking.rKSUBalanceAt` at the
+     * second before the clearing window opens). Equal to `rKsu` until the
+     * window opens; inside it, a lock made after that second counts from the
+     * next epoch, so the two differ.
+     */
+    levelRksu: string;
+    /** `levelRksu` × price, floored to the stable's base unit — the value the level counts. */
     lockedValueUsd: string;
     /** `ksuEpochTokenPriceFresh` — the price the level uses. */
     ksuPriceUsd: string;
@@ -273,6 +314,7 @@ export function loyaltyLevelOf(
     lent: bigint,
     thresholdsBps: readonly bigint[],
 ): number {
+    if (!isUsableKsuPrice(ksuPrice)) return 0;
     const ratio = loyaltyRatioBps(rKsu, ksuPrice, lent);
     let level = 0;
     for (const threshold of thresholdsBps) {
@@ -297,8 +339,10 @@ export function requiredLockedValue(
 
 /**
  * The smallest rKSU balance that meets `thresholdBps`, or `null` when no
- * balance can (price 0 while something is lent and the threshold is above 0).
+ * balance can (a price outside [KSU_PRICE_MIN, KSU_PRICE_MAX], where the
+ * contract gives every lender level 0).
  *
+ * - unusable price: `null`, whatever the threshold.
  * - `T = 0`: every state meets it (the ratio is never negative) → 0.
  * - nothing lent: the ratio is 0 with no rKSU and max with any → 1 wei.
  * - otherwise: `floor(r × p / 1e30) ≥ V  ⇔  r ≥ ceil(V × 1e30 / p)`, with
@@ -309,10 +353,10 @@ export function requiredRksuFor(
     lent: bigint,
     ksuPrice: bigint,
 ): bigint | null {
+    if (!isUsableKsuPrice(ksuPrice)) return null;
     if (thresholdBps <= ZERO) return ZERO;
     if (lent <= ZERO) return ONE;
     const value = requiredLockedValue(thresholdBps, lent);
-    if (ksuPrice <= ZERO) return null;
     return ceilDiv(value * RKSU_VALUE_DIVISOR, ksuPrice);
 }
 
@@ -378,6 +422,7 @@ export function buildLoyaltyStatus(
         epochRewardRates,
         stableDecimals,
     } = state;
+    const levelRksu = state.levelRksu ?? rKsu;
 
     if (stableDecimals !== 6) {
         throw new RangeError(
@@ -403,6 +448,7 @@ export function buildLoyaltyStatus(
     for (const amount of [
         ksuPrice,
         rKsu,
+        levelRksu,
         lockedKsu,
         activeLent,
         pendingLent,
@@ -417,9 +463,12 @@ export function buildLoyaltyStatus(
     const lent = activeLent + pendingLent;
     const nextLent = activeLent + pendingLentNextEpoch;
     const requirementLent = nextLent > lent ? nextLent : lent;
-    const value = rKsuValue(rKsu, ksuPrice);
-    const ratio = loyaltyRatioBps(rKsu, ksuPrice, lent);
-    const level = loyaltyLevelOf(rKsu, ksuPrice, lent, thresholdsBps);
+    // The level counts the rKSU held before the clearing window; what is
+    // still to lock starts from the rKSU held now.
+    const value = rKsuValue(levelRksu, ksuPrice);
+    const currentValue = rKsuValue(rKsu, ksuPrice);
+    const ratio = loyaltyRatioBps(levelRksu, ksuPrice, lent);
+    const level = loyaltyLevelOf(levelRksu, ksuPrice, lent, thresholdsBps);
     const stable = (v: bigint): string => formatExactDecimal(v, stableDecimals);
 
     const thresholdsWithBase = [ZERO, ...thresholdsBps];
@@ -430,11 +479,11 @@ export function buildLoyaltyStatus(
                 threshold,
                 requirementLent,
             );
-            const requiredRksu = requiredRksuFor(
-                threshold,
-                requirementLent,
-                ksuPrice,
-            );
+            // Level 0 needs nothing, at any price.
+            const requiredRksu =
+                n === 0
+                    ? ZERO
+                    : requiredRksuFor(threshold, requirementLent, ksuPrice);
             const additionalRksu =
                 requiredRksu === null
                     ? null
@@ -447,7 +496,9 @@ export function buildLoyaltyStatus(
                 reached,
                 requiredLockedValueUsd: stable(requiredValue),
                 additionalLockedValueUsd: stable(
-                    requiredValue > value ? requiredValue - value : ZERO,
+                    requiredValue > currentValue
+                        ? requiredValue - currentValue
+                        : ZERO,
                 ),
                 requiredRksu:
                     requiredRksu === null
@@ -471,6 +522,7 @@ export function buildLoyaltyStatus(
         ratioBps: lent === ZERO || ratio === 'max' ? null : Number(ratio),
         lockedKsu: formatExactDecimal(lockedKsu, KSU_DECIMALS),
         rKsu: formatExactDecimal(rKsu, KSU_DECIMALS),
+        levelRksu: formatExactDecimal(levelRksu, KSU_DECIMALS),
         lockedValueUsd: stable(value),
         ksuPriceUsd: formatExactDecimal(ksuPrice, KSU_PRICE_DECIMALS),
         lentUsd: {
