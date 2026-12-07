@@ -17,3 +17,5 @@ f085d18b3b818f5853a934aee12ce1611afc738e:src/config/sdk/mainnet.config.ts:generi
 f085d18b3b818f5853a934aee12ce1611afc738e:src/config/sdk/testnet.config.ts:generic-api-key:9
 f92e12c74df7990a519eec7c4940a655cbaa3160:src/actions/getTokenPrice.ts:generic-api-key:52
 fc75e2491f414032d69a352f7a0e1fcd3f515f99:.env.local:generic-api-key:2
+# KASU token address on Base (a public contract address, not a key)
+930c9464c7bd1fe9229f7b9d45dec54b6d8a953f:src/facade/chain-configs.ts:generic-api-key:60
