@@ -1,7 +1,12 @@
 import { ethers } from 'ethers';
 
+import { IFixedTermDepositAbi__factory } from '../contracts/factories/IFixedTermDepositAbi__factory';
 import { IKasuAllowListAbi__factory } from '../contracts/factories/IKasuAllowListAbi__factory';
+import { IKasuControllerAbi__factory } from '../contracts/factories/IKasuControllerAbi__factory';
+import { ILendingPoolAbi__factory } from '../contracts/factories/ILendingPoolAbi__factory';
 import { ILendingPoolManagerAbi__factory } from '../contracts/factories/ILendingPoolManagerAbi__factory';
+import { IPendingPoolAbi__factory } from '../contracts/factories/IPendingPoolAbi__factory';
+import { IUserManagerAbi__factory } from '../contracts/factories/IUserManagerAbi__factory';
 
 /**
  * Revert decoding — turn the bytes a failed call came back with into the name
@@ -102,8 +107,8 @@ const ERC20_REASON_PATTERNS: readonly RegExp[] = [
 /**
  * selector → error name, built once on first use.
  *
- * Lazily, because a consumer that never sees a revert should not pay for three
- * `Interface` constructions at import. The two Kasu tables are the GENERATED
+ * Lazily, because a consumer that never sees a revert should not pay for the
+ * `Interface` constructions at import. The Kasu tables are the GENERATED
  * typechain ABIs, so this cannot drift from the contracts: regenerate the ABIs
  * and the new errors are recognised with no edit here.
  */
@@ -117,6 +122,17 @@ function selectors(): Map<string, string> {
         // delegates the KYC and block-window checks to.
         ILendingPoolManagerAbi__factory.createInterface(),
         IKasuAllowListAbi__factory.createInterface(),
+        // The contracts the manager calls on a lender's behalf, whose errors
+        // bubble up unchanged: the pending pool (deposit requests), the
+        // fixed-term contract (fixed-term configs and manual locks), the
+        // lending pool and the user manager.
+        IPendingPoolAbi__factory.createInterface(),
+        IFixedTermDepositAbi__factory.createInterface(),
+        ILendingPoolAbi__factory.createInterface(),
+        IUserManagerAbi__factory.createInterface(),
+        // The controller, for `EnforcedPause`: every lender call reverts with
+        // it while the protocol is paused (as it is during an upgrade).
+        IKasuControllerAbi__factory.createInterface(),
         new ethers.utils.Interface(ERC20_ERROR_ABI),
     ];
     for (const iface of interfaces) {

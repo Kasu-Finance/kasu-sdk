@@ -28,11 +28,13 @@ import type {
 
 export interface KasuPoolExternalTVLAbiInterface extends utils.Interface {
   functions: {
+    "MAX_EXTERNAL_TVL_PER_POOL()": FunctionFragment;
     "balanceOf(address,uint256)": FunctionFragment;
     "balanceOfBatch(address[],uint256[])": FunctionFragment;
     "burn(address,uint256,uint256)": FunctionFragment;
     "burnBatch(address,uint256[],uint256[])": FunctionFragment;
     "burnExternalTVL(address,uint256)": FunctionFragment;
+    "clearUnregisteredExternalTVL(address)": FunctionFragment;
     "exists(uint256)": FunctionFragment;
     "externalTVLOfPool(address)": FunctionFragment;
     "initialize(string)": FunctionFragment;
@@ -55,11 +57,13 @@ export interface KasuPoolExternalTVLAbiInterface extends utils.Interface {
 
   getFunction(
     nameOrSignatureOrTopic:
+      | "MAX_EXTERNAL_TVL_PER_POOL"
       | "balanceOf"
       | "balanceOfBatch"
       | "burn"
       | "burnBatch"
       | "burnExternalTVL"
+      | "clearUnregisteredExternalTVL"
       | "exists"
       | "externalTVLOfPool"
       | "initialize"
@@ -81,6 +85,10 @@ export interface KasuPoolExternalTVLAbiInterface extends utils.Interface {
   ): FunctionFragment;
 
   encodeFunctionData(
+    functionFragment: "MAX_EXTERNAL_TVL_PER_POOL",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
     functionFragment: "balanceOf",
     values: [string, BigNumberish]
   ): string;
@@ -99,6 +107,10 @@ export interface KasuPoolExternalTVLAbiInterface extends utils.Interface {
   encodeFunctionData(
     functionFragment: "burnExternalTVL",
     values: [string, BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "clearUnregisteredExternalTVL",
+    values: [string]
   ): string;
   encodeFunctionData(
     functionFragment: "exists",
@@ -161,6 +173,10 @@ export interface KasuPoolExternalTVLAbiInterface extends utils.Interface {
   ): string;
   encodeFunctionData(functionFragment: "uri", values: [BigNumberish]): string;
 
+  decodeFunctionResult(
+    functionFragment: "MAX_EXTERNAL_TVL_PER_POOL",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(functionFragment: "balanceOf", data: BytesLike): Result;
   decodeFunctionResult(
     functionFragment: "balanceOfBatch",
@@ -170,6 +186,10 @@ export interface KasuPoolExternalTVLAbiInterface extends utils.Interface {
   decodeFunctionResult(functionFragment: "burnBatch", data: BytesLike): Result;
   decodeFunctionResult(
     functionFragment: "burnExternalTVL",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "clearUnregisteredExternalTVL",
     data: BytesLike
   ): Result;
   decodeFunctionResult(functionFragment: "exists", data: BytesLike): Result;
@@ -341,6 +361,8 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
   removeListener: OnEvent<this>;
 
   functions: {
+    MAX_EXTERNAL_TVL_PER_POOL(overrides?: CallOverrides): Promise<[BigNumber]>;
+
     balanceOf(
       account: string,
       id: BigNumberish,
@@ -370,6 +392,11 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
     burnExternalTVL(
       pool: string,
       amount: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    clearUnregisteredExternalTVL(
+      pool: string,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
@@ -473,6 +500,8 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
     uri(arg0: BigNumberish, overrides?: CallOverrides): Promise<[string]>;
   };
 
+  MAX_EXTERNAL_TVL_PER_POOL(overrides?: CallOverrides): Promise<BigNumber>;
+
   balanceOf(
     account: string,
     id: BigNumberish,
@@ -502,6 +531,11 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
   burnExternalTVL(
     pool: string,
     amount: BigNumberish,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  clearUnregisteredExternalTVL(
+    pool: string,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
@@ -605,6 +639,8 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
   uri(arg0: BigNumberish, overrides?: CallOverrides): Promise<string>;
 
   callStatic: {
+    MAX_EXTERNAL_TVL_PER_POOL(overrides?: CallOverrides): Promise<BigNumber>;
+
     balanceOf(
       account: string,
       id: BigNumberish,
@@ -634,6 +670,11 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
     burnExternalTVL(
       pool: string,
       amount: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    clearUnregisteredExternalTVL(
+      pool: string,
       overrides?: CallOverrides
     ): Promise<void>;
 
@@ -795,6 +836,8 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
   };
 
   estimateGas: {
+    MAX_EXTERNAL_TVL_PER_POOL(overrides?: CallOverrides): Promise<BigNumber>;
+
     balanceOf(
       account: string,
       id: BigNumberish,
@@ -824,6 +867,11 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
     burnExternalTVL(
       pool: string,
       amount: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    clearUnregisteredExternalTVL(
+      pool: string,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
@@ -928,6 +976,10 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
   };
 
   populateTransaction: {
+    MAX_EXTERNAL_TVL_PER_POOL(
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
     balanceOf(
       account: string,
       id: BigNumberish,
@@ -957,6 +1009,11 @@ export interface KasuPoolExternalTVLAbi extends BaseContract {
     burnExternalTVL(
       pool: string,
       amount: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    clearUnregisteredExternalTVL(
+      pool: string,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 

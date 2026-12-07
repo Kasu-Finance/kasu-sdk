@@ -47,7 +47,7 @@ export type ClearingConfigurationStructOutput = [
 
 export interface IClearingCoordinatorAbiInterface extends utils.Interface {
   functions: {
-    "doClearing(address,uint256,uint256,uint256,(uint256,uint256[],uint256,uint256),bool)": FunctionFragment;
+    "doClearing(address,uint256,uint256,uint256,uint256,(uint256,uint256[],uint256,uint256),bool)": FunctionFragment;
     "initializeLendingPool(address)": FunctionFragment;
     "isLendingPoolClearingPending(address)": FunctionFragment;
     "lendingPoolClearingStatus(address,uint256)": FunctionFragment;
@@ -69,6 +69,7 @@ export interface IClearingCoordinatorAbiInterface extends utils.Interface {
     functionFragment: "doClearing",
     values: [
       string,
+      BigNumberish,
       BigNumberish,
       BigNumberish,
       BigNumberish,
@@ -193,6 +194,7 @@ export interface IClearingCoordinatorAbi extends BaseContract {
     doClearing(
       lendingPool: string,
       targetEpoch: BigNumberish,
+      fixedTermDepositBatchSize: BigNumberish,
       priorityCalculationBatchSize: BigNumberish,
       acceptRequestsBatchSize: BigNumberish,
       clearingConfig: ClearingConfigurationStruct,
@@ -230,6 +232,7 @@ export interface IClearingCoordinatorAbi extends BaseContract {
   doClearing(
     lendingPool: string,
     targetEpoch: BigNumberish,
+    fixedTermDepositBatchSize: BigNumberish,
     priorityCalculationBatchSize: BigNumberish,
     acceptRequestsBatchSize: BigNumberish,
     clearingConfig: ClearingConfigurationStruct,
@@ -267,6 +270,7 @@ export interface IClearingCoordinatorAbi extends BaseContract {
     doClearing(
       lendingPool: string,
       targetEpoch: BigNumberish,
+      fixedTermDepositBatchSize: BigNumberish,
       priorityCalculationBatchSize: BigNumberish,
       acceptRequestsBatchSize: BigNumberish,
       clearingConfig: ClearingConfigurationStruct,
@@ -332,6 +336,7 @@ export interface IClearingCoordinatorAbi extends BaseContract {
     doClearing(
       lendingPool: string,
       targetEpoch: BigNumberish,
+      fixedTermDepositBatchSize: BigNumberish,
       priorityCalculationBatchSize: BigNumberish,
       acceptRequestsBatchSize: BigNumberish,
       clearingConfig: ClearingConfigurationStruct,
@@ -370,6 +375,7 @@ export interface IClearingCoordinatorAbi extends BaseContract {
     doClearing(
       lendingPool: string,
       targetEpoch: BigNumberish,
+      fixedTermDepositBatchSize: BigNumberish,
       priorityCalculationBatchSize: BigNumberish,
       acceptRequestsBatchSize: BigNumberish,
       clearingConfig: ClearingConfigurationStruct,

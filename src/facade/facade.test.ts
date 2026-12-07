@@ -38,7 +38,20 @@ describe('CHAIN_CONFIGS', () => {
         expect(base.chainId).toBe(8453);
         expect(base.isLiteDeployment).toBe(false);
         expect(base.contracts.KSUToken).toBeDefined();
+        // The KASU token the locking contract reads (`KSULocking.ksuToken()`),
+        // not the retired KSU proxy.
+        expect(base.contracts.KSUToken).toBe(
+            '0xCa506b64bD6bba01BA5f166B6d8DB99b8415ca50',
+        );
         expect(base.contracts.KasuNFTs).toBeDefined();
+    });
+
+    it('live chains read their subgraph through the stable prod tag, never a version', () => {
+        for (const chain of ['base', 'xdc', 'xdc-usdc'] as const) {
+            expect(CHAIN_CONFIGS[chain].subgraphUrl).toMatch(
+                /^https:\/\/api\.goldsky\.com\/api\/public\/project_cmgzlpxm300765np2a19421om\/subgraphs\/kasu-[a-z-]+\/prod\/gn$/,
+            );
+        }
     });
 
     it('xdc should be a lite deployment without KSU token', () => {

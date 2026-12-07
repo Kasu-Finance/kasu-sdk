@@ -177,6 +177,25 @@ const _abi = [
   },
   {
     type: "function",
+    name: "claimAssets",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    outputs: [
+      {
+        name: "claimedAmount",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
     name: "claimRepaidLoss",
     inputs: [
       {
@@ -412,6 +431,52 @@ const _abi = [
   },
   {
     type: "function",
+    name: "exitStoppedPoolFixedTermDeposit",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "fixedTermDepositId",
+        type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "arrayIndex",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "forceAcceptWithdrawalRequest",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "wNftID",
+        type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "acceptedShares",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
     name: "forceCancelDepositRequest",
     inputs: [
       {
@@ -529,6 +594,19 @@ const _abi = [
   },
   {
     type: "function",
+    name: "kasuController",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
     name: "lendingPools",
     inputs: [
       {
@@ -577,6 +655,35 @@ const _abi = [
       },
     ],
     outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "redirectHeldAssets",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "user",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "recipient",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    outputs: [
+      {
+        name: "redirectedAmount",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
     stateMutability: "nonpayable",
   },
   {
@@ -1084,6 +1191,30 @@ const _abi = [
   },
   {
     type: "function",
+    name: "userClaimableAssets",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "user",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+    outputs: [
+      {
+        name: "",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
     name: "withdrawFirstLossCapital",
     inputs: [
       {
@@ -1126,6 +1257,37 @@ const _abi = [
         type: "bytes",
         indexed: false,
         internalType: "bytes",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "HeldAssetsRedirected",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "user",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "recipient",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "amount",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
       },
     ],
     anonymous: false,
@@ -1219,6 +1381,22 @@ const _abi = [
   },
   {
     type: "error",
+    name: "InvalidHeldAssetsRecipient",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "recipient",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
     name: "InvalidInitialization",
     inputs: [],
   },
@@ -1258,6 +1436,22 @@ const _abi = [
     type: "error",
     name: "LendingPoolIsStopped",
     inputs: [],
+  },
+  {
+    type: "error",
+    name: "NoAssetsToClaim",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "user",
+        type: "address",
+        internalType: "address",
+      },
+    ],
   },
   {
     type: "error",
@@ -1313,6 +1507,22 @@ const _abi = [
   },
   {
     type: "error",
+    name: "RepaymentAddressNotCaller",
+    inputs: [
+      {
+        name: "repaymentAddress",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "caller",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
     name: "SafeERC20FailedOperation",
     inputs: [
       {
@@ -1352,6 +1562,22 @@ const _abi = [
         name: "user",
         type: "address",
         internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "WithdrawalRequestEpochsInAdvanceTooHigh",
+    inputs: [
+      {
+        name: "requestEpochsInAdvance",
+        type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "maximum",
+        type: "uint256",
+        internalType: "uint256",
       },
     ],
   },

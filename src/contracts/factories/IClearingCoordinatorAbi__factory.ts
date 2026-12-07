@@ -11,412 +11,432 @@ import type {
 
 const _abi = [
   {
+    type: "constructor",
     inputs: [
       {
-        internalType: "contract ISystemVariables",
         name: "systemVariables_",
         type: "address",
+        internalType: "contract ISystemVariables",
       },
       {
-        internalType: "contract IUserManager",
         name: "userManager_",
         type: "address",
+        internalType: "contract IUserManager",
       },
       {
-        internalType: "contract ILendingPoolManager",
+        name: "fixedTermDeposit_",
+        type: "address",
+        internalType: "contract IFixedTermDeposit",
+      },
+      {
         name: "lendingPoolManager_",
         type: "address",
+        internalType: "contract ILendingPoolManager",
       },
     ],
     stateMutability: "nonpayable",
-    type: "constructor",
   },
   {
+    type: "function",
+    name: "doClearing",
     inputs: [
       {
-        internalType: "uint256",
-        name: "epoch",
-        type: "uint256",
-      },
-    ],
-    name: "ClearingAlreadyExecuted",
-    type: "error",
-  },
-  {
-    inputs: [],
-    name: "ConfigurationAddressZero",
-    type: "error",
-  },
-  {
-    inputs: [
-      {
-        internalType: "address",
         name: "lendingPool",
         type: "address",
+        internalType: "address",
       },
       {
-        internalType: "uint256",
         name: "targetEpoch",
         type: "uint256",
+        internalType: "uint256",
       },
       {
-        internalType: "uint256",
-        name: "nextEpoch",
+        name: "fixedTermDepositBatchSize",
         type: "uint256",
-      },
-    ],
-    name: "InvalidClearingTargetEpochForLendingPool",
-    type: "error",
-  },
-  {
-    inputs: [],
-    name: "InvalidInitialization",
-    type: "error",
-  },
-  {
-    inputs: [
-      {
-        internalType: "address",
-        name: "lendingPool",
-        type: "address",
-      },
-    ],
-    name: "InvalidLendingPool",
-    type: "error",
-  },
-  {
-    inputs: [
-      {
-        internalType: "address",
-        name: "lendingPool",
-        type: "address",
-      },
-      {
-        internalType: "address",
-        name: "tranche",
-        type: "address",
-      },
-    ],
-    name: "InvalidTranche",
-    type: "error",
-  },
-  {
-    inputs: [],
-    name: "LendingPoolIsNotStopped",
-    type: "error",
-  },
-  {
-    inputs: [],
-    name: "LendingPoolIsStopped",
-    type: "error",
-  },
-  {
-    inputs: [],
-    name: "NotInitializing",
-    type: "error",
-  },
-  {
-    inputs: [],
-    name: "OnlyClearingCoordinator",
-    type: "error",
-  },
-  {
-    inputs: [],
-    name: "OnlyLendingPoolManager",
-    type: "error",
-  },
-  {
-    inputs: [
-      {
-        internalType: "address",
-        name: "sender",
-        type: "address",
-      },
-      {
-        internalType: "address",
-        name: "ownLendingPool",
-        type: "address",
-      },
-    ],
-    name: "OnlyOwnLendingPool",
-    type: "error",
-  },
-  {
-    inputs: [
-      {
-        internalType: "address",
-        name: "sender",
-        type: "address",
-      },
-      {
-        internalType: "address",
-        name: "ownPendingPool",
-        type: "address",
-      },
-    ],
-    name: "OnlyOwnPendingPool",
-    type: "error",
-  },
-  {
-    inputs: [
-      {
         internalType: "uint256",
-        name: "targetEpoch",
-        type: "uint256",
-      },
-    ],
-    name: "TargetEpochClearingNotStarted",
-    type: "error",
-  },
-  {
-    inputs: [
-      {
-        internalType: "uint256",
-        name: "targetEpoch",
-        type: "uint256",
-      },
-    ],
-    name: "UserLoyaltyLevelsNotYetProcessed",
-    type: "error",
-  },
-  {
-    anonymous: false,
-    inputs: [
-      {
-        indexed: true,
-        internalType: "address",
-        name: "lendingPool",
-        type: "address",
       },
       {
-        indexed: true,
-        internalType: "uint256",
-        name: "epoch",
-        type: "uint256",
-      },
-      {
-        components: [
-          {
-            internalType: "uint256",
-            name: "drawAmount",
-            type: "uint256",
-          },
-          {
-            internalType: "uint256[]",
-            name: "trancheDesiredRatios",
-            type: "uint256[]",
-          },
-          {
-            internalType: "uint256",
-            name: "maxExcessPercentage",
-            type: "uint256",
-          },
-          {
-            internalType: "uint256",
-            name: "minExcessPercentage",
-            type: "uint256",
-          },
-        ],
-        indexed: false,
-        internalType: "struct ClearingConfiguration",
-        name: "clearingConfig",
-        type: "tuple",
-      },
-    ],
-    name: "ClearingConfigSet",
-    type: "event",
-  },
-  {
-    anonymous: false,
-    inputs: [
-      {
-        indexed: true,
-        internalType: "address",
-        name: "lendingPool",
-        type: "address",
-      },
-      {
-        indexed: true,
-        internalType: "uint256",
-        name: "epoch",
-        type: "uint256",
-      },
-      {
-        indexed: false,
-        internalType: "enum ClearingStatus",
-        name: "clearingStatus",
-        type: "uint8",
-      },
-    ],
-    name: "ClearingExecuted",
-    type: "event",
-  },
-  {
-    anonymous: false,
-    inputs: [
-      {
-        indexed: false,
-        internalType: "uint64",
-        name: "version",
-        type: "uint64",
-      },
-    ],
-    name: "Initialized",
-    type: "event",
-  },
-  {
-    inputs: [
-      {
-        internalType: "address",
-        name: "lendingPool",
-        type: "address",
-      },
-      {
-        internalType: "uint256",
-        name: "targetEpoch",
-        type: "uint256",
-      },
-      {
-        internalType: "uint256",
         name: "priorityCalculationBatchSize",
         type: "uint256",
+        internalType: "uint256",
       },
       {
-        internalType: "uint256",
         name: "acceptRequestsBatchSize",
         type: "uint256",
+        internalType: "uint256",
       },
       {
-        components: [
-          {
-            internalType: "uint256",
-            name: "drawAmount",
-            type: "uint256",
-          },
-          {
-            internalType: "uint256[]",
-            name: "trancheDesiredRatios",
-            type: "uint256[]",
-          },
-          {
-            internalType: "uint256",
-            name: "maxExcessPercentage",
-            type: "uint256",
-          },
-          {
-            internalType: "uint256",
-            name: "minExcessPercentage",
-            type: "uint256",
-          },
-        ],
-        internalType: "struct ClearingConfiguration",
         name: "clearingConfig",
         type: "tuple",
+        internalType: "struct ClearingConfiguration",
+        components: [
+          {
+            name: "drawAmount",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "trancheDesiredRatios",
+            type: "uint256[]",
+            internalType: "uint256[]",
+          },
+          {
+            name: "maxExcessPercentage",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "minExcessPercentage",
+            type: "uint256",
+            internalType: "uint256",
+          },
+        ],
       },
       {
-        internalType: "bool",
         name: "isConfigOverridden",
         type: "bool",
+        internalType: "bool",
       },
     ],
-    name: "doClearing",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
-    inputs: [
-      {
-        internalType: "address",
-        name: "lendingPool",
-        type: "address",
-      },
-    ],
+    type: "function",
     name: "initializeLendingPool",
-    outputs: [],
-    stateMutability: "nonpayable",
-    type: "function",
-  },
-  {
     inputs: [
       {
-        internalType: "address",
         name: "lendingPool",
         type: "address",
+        internalType: "address",
       },
     ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
     name: "isLendingPoolClearingPending",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+    ],
     outputs: [
       {
-        internalType: "bool",
         name: "isPending",
         type: "bool",
+        internalType: "bool",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
+    type: "function",
+    name: "lendingPoolClearingStatus",
     inputs: [
       {
-        internalType: "address",
         name: "lendingPool",
         type: "address",
+        internalType: "address",
       },
       {
-        internalType: "uint256",
         name: "epoch",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
-    name: "lendingPoolClearingStatus",
     outputs: [
       {
-        internalType: "enum ClearingStatus",
         name: "status",
         type: "uint8",
+        internalType: "enum ClearingStatus",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
+    type: "function",
+    name: "lendingPoolMaxDrawAmount",
     inputs: [
       {
-        internalType: "address",
         name: "lendingPool",
         type: "address",
+        internalType: "address",
       },
     ],
-    name: "lendingPoolMaxDrawAmount",
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
+    type: "function",
+    name: "nextLendingPoolClearingEpoch",
     inputs: [
       {
-        internalType: "address",
         name: "lendingPool",
         type: "address",
+        internalType: "address",
       },
     ],
-    name: "nextLendingPoolClearingEpoch",
     outputs: [
       {
-        internalType: "uint256",
         name: "nextClearingEpoch",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
+  },
+  {
+    type: "event",
+    name: "ClearingConfigSet",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "epoch",
+        type: "uint256",
+        indexed: true,
+        internalType: "uint256",
+      },
+      {
+        name: "clearingConfig",
+        type: "tuple",
+        indexed: false,
+        internalType: "struct ClearingConfiguration",
+        components: [
+          {
+            name: "drawAmount",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "trancheDesiredRatios",
+            type: "uint256[]",
+            internalType: "uint256[]",
+          },
+          {
+            name: "maxExcessPercentage",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "minExcessPercentage",
+            type: "uint256",
+            internalType: "uint256",
+          },
+        ],
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "ClearingExecuted",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "epoch",
+        type: "uint256",
+        indexed: true,
+        internalType: "uint256",
+      },
+      {
+        name: "clearingStatus",
+        type: "uint8",
+        indexed: false,
+        internalType: "enum ClearingStatus",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "Initialized",
+    inputs: [
+      {
+        name: "version",
+        type: "uint64",
+        indexed: false,
+        internalType: "uint64",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "error",
+    name: "ClearingAlreadyExecuted",
+    inputs: [
+      {
+        name: "epoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "ClearingIsPending",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "ConfigurationAddressZero",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidClearingTargetEpochForLendingPool",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "targetEpoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+      {
+        name: "nextEpoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "InvalidInitialization",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidLendingPool",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "InvalidTranche",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "tranche",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "LendingPoolIsNotStopped",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "LendingPoolIsStopped",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "NotInitializing",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "OnlyClearingCoordinator",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "OnlyFixedTermDeposit",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "OnlyLendingPoolManager",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "OnlyOwnLendingPool",
+    inputs: [
+      {
+        name: "sender",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "ownLendingPool",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "OnlyOwnPendingPool",
+    inputs: [
+      {
+        name: "sender",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "ownPendingPool",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "TargetEpochClearingNotStarted",
+    inputs: [
+      {
+        name: "targetEpoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "UserLoyaltyLevelsNotYetProcessed",
+    inputs: [
+      {
+        name: "targetEpoch",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
   },
 ] as const;
 

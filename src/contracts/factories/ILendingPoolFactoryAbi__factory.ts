@@ -11,99 +11,200 @@ import type {
 
 const _abi = [
   {
+    type: "function",
+    name: "createPool",
     inputs: [
       {
-        components: [
-          {
-            internalType: "string",
-            name: "poolName",
-            type: "string",
-          },
-          {
-            internalType: "string",
-            name: "poolSymbol",
-            type: "string",
-          },
-          {
-            internalType: "uint256",
-            name: "targetExcessLiquidityPercentage",
-            type: "uint256",
-          },
-          {
-            components: [
-              {
-                internalType: "uint256",
-                name: "ratio",
-                type: "uint256",
-              },
-              {
-                internalType: "uint256",
-                name: "interestRate",
-                type: "uint256",
-              },
-              {
-                internalType: "uint256",
-                name: "minDepositAmount",
-                type: "uint256",
-              },
-              {
-                internalType: "uint256",
-                name: "maxDepositAmount",
-                type: "uint256",
-              },
-            ],
-            internalType: "struct CreateTrancheConfig[]",
-            name: "tranches",
-            type: "tuple[]",
-          },
-          {
-            internalType: "address",
-            name: "poolAdmin",
-            type: "address",
-          },
-          {
-            internalType: "address",
-            name: "drawRecipient",
-            type: "address",
-          },
-          {
-            internalType: "uint256",
-            name: "desiredDrawAmount",
-            type: "uint256",
-          },
-        ],
-        internalType: "struct CreatePoolConfig",
         name: "createPoolConfig",
         type: "tuple",
-      },
-    ],
-    name: "createPool",
-    outputs: [
-      {
+        internalType: "struct CreatePoolConfig",
         components: [
           {
-            internalType: "address",
-            name: "lendingPool",
-            type: "address",
+            name: "poolName",
+            type: "string",
+            internalType: "string",
           },
           {
-            internalType: "address",
-            name: "pendingPool",
-            type: "address",
+            name: "poolSymbol",
+            type: "string",
+            internalType: "string",
           },
           {
-            internalType: "address[]",
+            name: "targetExcessLiquidityPercentage",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "minExcessLiquidityPercentage",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
             name: "tranches",
-            type: "address[]",
+            type: "tuple[]",
+            internalType: "struct CreateTrancheConfig[]",
+            components: [
+              {
+                name: "ratio",
+                type: "uint256",
+                internalType: "uint256",
+              },
+              {
+                name: "interestRate",
+                type: "uint256",
+                internalType: "uint256",
+              },
+              {
+                name: "minDepositAmount",
+                type: "uint256",
+                internalType: "uint256",
+              },
+              {
+                name: "maxDepositAmount",
+                type: "uint256",
+                internalType: "uint256",
+              },
+            ],
+          },
+          {
+            name: "poolAdmin",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "drawRecipient",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "desiredDrawAmount",
+            type: "uint256",
+            internalType: "uint256",
           },
         ],
-        internalType: "struct LendingPoolDeployment",
+      },
+    ],
+    outputs: [
+      {
         name: "lendingPoolDeployment",
         type: "tuple",
+        internalType: "struct LendingPoolDeployment",
+        components: [
+          {
+            name: "lendingPool",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "pendingPool",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "tranches",
+            type: "address[]",
+            internalType: "address[]",
+          },
+        ],
       },
     ],
     stateMutability: "nonpayable",
-    type: "function",
+  },
+  {
+    type: "event",
+    name: "PoolCreated",
+    inputs: [
+      {
+        name: "lendingPool",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "lendingPoolDeployment",
+        type: "tuple",
+        indexed: false,
+        internalType: "struct LendingPoolDeployment",
+        components: [
+          {
+            name: "lendingPool",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "pendingPool",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "tranches",
+            type: "address[]",
+            internalType: "address[]",
+          },
+        ],
+      },
+      {
+        name: "poolConfiguration",
+        type: "tuple",
+        indexed: false,
+        internalType: "struct PoolConfiguration",
+        components: [
+          {
+            name: "tranches",
+            type: "tuple[]",
+            internalType: "struct TrancheConfig[]",
+            components: [
+              {
+                name: "ratio",
+                type: "uint256",
+                internalType: "uint256",
+              },
+              {
+                name: "interestRate",
+                type: "uint256",
+                internalType: "uint256",
+              },
+              {
+                name: "minDepositAmount",
+                type: "uint256",
+                internalType: "uint256",
+              },
+              {
+                name: "maxDepositAmount",
+                type: "uint256",
+                internalType: "uint256",
+              },
+            ],
+          },
+          {
+            name: "drawRecipient",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "desiredDrawAmount",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "trancheInterestChangeEpochDelay",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "targetExcessLiquidityPercentage",
+            type: "uint256",
+            internalType: "uint256",
+          },
+          {
+            name: "minimumExcessLiquidityPercentage",
+            type: "uint256",
+            internalType: "uint256",
+          },
+        ],
+      },
+    ],
+    anonymous: false,
   },
 ] as const;
 

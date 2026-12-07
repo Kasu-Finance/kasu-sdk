@@ -53,7 +53,11 @@ export const CHAIN_CONFIGS: Record<'base' | 'xdc' | 'xdc-usdc' | 'plume', ChainC
         name: 'Base Mainnet',
         isLiteDeployment: false,
         contracts: {
-            KSUToken: '0x5D9b878744dbe721a3f33A60a6b102E289CeADBA',
+            // The KASU token: `KSULocking.ksuToken()` and `KSULockBonus.ksuToken()`
+            // since the 2026-11 upgrade. The earlier KSU proxy is used by no
+            // contract any more — locking, the lock bonus and loyalty
+            // rewards all hold and pay KASU.
+            KSUToken: '0xCa506b64bD6bba01BA5f166B6d8DB99b8415ca50', // gitleaks:allow (a public address, not a key)
             IKSULocking: '0xB145C061684C701c2C018A3f322aa14F5A553CE1',
             IKSULockBonus: '0xEEDE30AcF16caFf49c1a48F75185C67Be2e20B40',
             LendingPoolManager: '0xE1Be322323a412579b4A09fB08ff4bfcA12096B5',
@@ -66,8 +70,11 @@ export const CHAIN_CONFIGS: Record<'base' | 'xdc' | 'xdc-usdc' | 'plume', ChainC
             KasuNFTs: '0x4946fF5f1a6550524C425479022D50446AA2968E',
             ExternalTVL: '0x662379FEBb3e4F91400B5f7d4f7F7ce4699F3c9F',
         },
+        // A STABLE Goldsky tag, not a version: the tag is moved to each new
+        // subgraph version once it has synced, so a subgraph upgrade needs no
+        // SDK release. The version behind it is recorded in kasu-subgraph.
         subgraphUrl:
-            'https://api.goldsky.com/api/public/project_cmgzlpxm300765np2a19421om/subgraphs/kasu-base/v1.0.13/gn',
+            'https://api.goldsky.com/api/public/project_cmgzlpxm300765np2a19421om/subgraphs/kasu-base/prod/gn',
         directusUrl: 'https://kasu-finance.directus.app/',
         unusedPoolIds: [],
         poolMetadataMapping: undefined,
@@ -104,8 +111,11 @@ export const CHAIN_CONFIGS: Record<'base' | 'xdc' | 'xdc-usdc' | 'plume', ChainC
             // No KasuNFTs on Lite deployments
             ExternalTVL: '0xCCB4156964377CF36441f3775A2A800dbeCB8094',
         },
+        // A STABLE Goldsky tag, not a version: the tag is moved to each new
+        // subgraph version once it has synced, so a subgraph upgrade needs no
+        // SDK release. The version behind it is recorded in kasu-subgraph.
         subgraphUrl:
-            'https://api.goldsky.com/api/public/project_cmgzlpxm300765np2a19421om/subgraphs/kasu-xdc/v1.0.0/gn',
+            'https://api.goldsky.com/api/public/project_cmgzlpxm300765np2a19421om/subgraphs/kasu-xdc/prod/gn',
         directusUrl: 'https://kasu-finance.directus.app/',
         unusedPoolIds: [],
         poolMetadataMapping: {
@@ -146,8 +156,11 @@ export const CHAIN_CONFIGS: Record<'base' | 'xdc' | 'xdc-usdc' | 'plume', ChainC
             // No KasuNFTs on Lite deployments
             ExternalTVL: '0xb2367F0B074Ec1788b28283A8af953aaA498d779',
         },
+        // A STABLE Goldsky tag, not a version: the tag is moved to each new
+        // subgraph version once it has synced, so a subgraph upgrade needs no
+        // SDK release. The version behind it is recorded in kasu-subgraph.
         subgraphUrl:
-            'https://api.goldsky.com/api/public/project_cmgzlpxm300765np2a19421om/subgraphs/kasu-xdc-usdc/v1.0.0/gn',
+            'https://api.goldsky.com/api/public/project_cmgzlpxm300765np2a19421om/subgraphs/kasu-xdc-usdc/prod/gn',
         directusUrl: 'https://kasu-finance.directus.app/',
         unusedPoolIds: [],
         poolMetadataMapping: undefined,

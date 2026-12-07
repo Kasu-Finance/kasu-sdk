@@ -4,6 +4,7 @@
 export { IClearingCoordinatorAbi__factory } from "./IClearingCoordinatorAbi__factory";
 export { IERC20MetadataAbi__factory } from "./IERC20MetadataAbi__factory";
 export { IFeeManagerAbi__factory } from "./IFeeManagerAbi__factory";
+export { IFixedTermDepositAbi__factory } from "./IFixedTermDepositAbi__factory";
 export { IKSULockingAbi__factory } from "./IKSULockingAbi__factory";
 export { IKasuAllowListAbi__factory } from "./IKasuAllowListAbi__factory";
 export { IKasuControllerAbi__factory } from "./IKasuControllerAbi__factory";
@@ -13,6 +14,7 @@ export { ILendingPoolAbi__factory } from "./ILendingPoolAbi__factory";
 export { ILendingPoolFactoryAbi__factory } from "./ILendingPoolFactoryAbi__factory";
 export { ILendingPoolManagerAbi__factory } from "./ILendingPoolManagerAbi__factory";
 export { ILendingPoolTrancheAbi__factory } from "./ILendingPoolTrancheAbi__factory";
+export { IPendingPoolAbi__factory } from "./IPendingPoolAbi__factory";
 export { ISystemVariablesAbi__factory } from "./ISystemVariablesAbi__factory";
 export { IUserLoyaltyRewardsAbi__factory } from "./IUserLoyaltyRewardsAbi__factory";
 export { IUserManagerAbi__factory } from "./IUserManagerAbi__factory";

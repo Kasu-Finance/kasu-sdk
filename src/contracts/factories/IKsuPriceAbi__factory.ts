@@ -8,17 +8,17 @@ import type { IKsuPriceAbi, IKsuPriceAbiInterface } from "../IKsuPriceAbi";
 
 const _abi = [
   {
-    inputs: [],
+    type: "function",
     name: "ksuTokenPrice",
+    inputs: [],
     outputs: [
       {
-        internalType: "uint256",
         name: "",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
 ] as const;
 

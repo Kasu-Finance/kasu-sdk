@@ -8,148 +8,250 @@ import type { SwapperAbi, SwapperAbiInterface } from "../SwapperAbi";
 
 const _abi = [
   {
-    anonymous: false,
+    type: "constructor",
     inputs: [
       {
-        indexed: true,
-        internalType: "address",
-        name: "exchange",
+        name: "controller_",
         type: "address",
-      },
-      {
-        indexed: false,
-        internalType: "bool",
-        name: "isAllowed",
-        type: "bool",
+        internalType: "contract IKasuController",
       },
     ],
-    name: "ExchangeAllowlistUpdated",
-    type: "event",
+    stateMutability: "nonpayable",
   },
   {
-    anonymous: false,
-    inputs: [
-      {
-        indexed: true,
-        internalType: "address",
-        name: "receiver",
-        type: "address",
-      },
-      {
-        indexed: false,
-        internalType: "address[]",
-        name: "tokensIn",
-        type: "address[]",
-      },
-      {
-        indexed: false,
-        internalType: "address",
-        name: "tokenOut",
-        type: "address",
-      },
-      {
-        indexed: false,
-        internalType: "uint256[]",
-        name: "amountsIn",
-        type: "uint256[]",
-      },
-      {
-        indexed: false,
-        internalType: "uint256",
-        name: "amountOut",
-        type: "uint256",
-      },
-    ],
-    name: "Swapped",
-    type: "event",
-  },
-  {
-    inputs: [
-      {
-        internalType: "address",
-        name: "exchange",
-        type: "address",
-      },
-    ],
+    type: "function",
     name: "isExchangeAllowed",
+    inputs: [
+      {
+        name: "exchange",
+        type: "address",
+        internalType: "address",
+      },
+    ],
     outputs: [
       {
-        internalType: "bool",
-        name: "isAllowed",
+        name: "",
         type: "bool",
+        internalType: "bool",
       },
     ],
     stateMutability: "view",
-    type: "function",
   },
   {
+    type: "function",
+    name: "swap",
     inputs: [
       {
-        internalType: "address[]",
         name: "tokensIn",
         type: "address[]",
+        internalType: "address[]",
       },
       {
-        components: [
-          {
-            internalType: "address",
-            name: "swapTarget",
-            type: "address",
-          },
-          {
-            internalType: "address",
-            name: "token",
-            type: "address",
-          },
-          {
-            internalType: "bytes",
-            name: "swapCallData",
-            type: "bytes",
-          },
-        ],
-        internalType: "struct SwapInfo[]",
         name: "swapInfo",
         type: "tuple[]",
+        internalType: "struct SwapInfo[]",
+        components: [
+          {
+            name: "swapTarget",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "token",
+            type: "address",
+            internalType: "address",
+          },
+          {
+            name: "swapCallData",
+            type: "bytes",
+            internalType: "bytes",
+          },
+        ],
       },
       {
-        internalType: "address",
         name: "tokenOut",
         type: "address",
+        internalType: "address",
       },
       {
-        internalType: "address",
         name: "receiver",
         type: "address",
+        internalType: "address",
       },
     ],
-    name: "swap",
     outputs: [
       {
-        internalType: "uint256",
-        name: "amountOut",
+        name: "tokenAmount",
         type: "uint256",
+        internalType: "uint256",
       },
     ],
     stateMutability: "nonpayable",
-    type: "function",
   },
   {
+    type: "function",
+    name: "updateExchangeAllowlist",
     inputs: [
       {
-        internalType: "address[]",
         name: "exchanges",
         type: "address[]",
+        internalType: "address[]",
       },
       {
-        internalType: "bool[]",
         name: "allowed",
         type: "bool[]",
+        internalType: "bool[]",
       },
     ],
-    name: "updateExchangeAllowlist",
     outputs: [],
     stateMutability: "nonpayable",
-    type: "function",
+  },
+  {
+    type: "event",
+    name: "ExchangeAllowlistUpdated",
+    inputs: [
+      {
+        name: "exchange",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "isAllowed",
+        type: "bool",
+        indexed: false,
+        internalType: "bool",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "Swapped",
+    inputs: [
+      {
+        name: "receiver",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
+        name: "tokensIn",
+        type: "address[]",
+        indexed: false,
+        internalType: "address[]",
+      },
+      {
+        name: "tokenOut",
+        type: "address",
+        indexed: false,
+        internalType: "address",
+      },
+      {
+        name: "amountsIn",
+        type: "uint256[]",
+        indexed: false,
+        internalType: "uint256[]",
+      },
+      {
+        name: "amountOut",
+        type: "uint256",
+        indexed: false,
+        internalType: "uint256",
+      },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "error",
+    name: "AccessControlUnauthorizedAccount",
+    inputs: [
+      {
+        name: "account",
+        type: "address",
+        internalType: "address",
+      },
+      {
+        name: "neededRole",
+        type: "bytes32",
+        internalType: "bytes32",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "AddressEmptyCode",
+    inputs: [
+      {
+        name: "target",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "AddressInsufficientBalance",
+    inputs: [
+      {
+        name: "account",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "AddressNotContract",
+    inputs: [
+      {
+        name: "address_",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "ConfigurationAddressZero",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "ExchangeNotAllowed",
+    inputs: [
+      {
+        name: "exchange",
+        type: "address",
+        internalType: "address",
+      },
+    ],
+  },
+  {
+    type: "error",
+    name: "FailedInnerCall",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidArrayLength",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "InvalidSwapData",
+    inputs: [],
+  },
+  {
+    type: "error",
+    name: "SafeERC20FailedOperation",
+    inputs: [
+      {
+        name: "token",
+        type: "address",
+        internalType: "address",
+      },
+    ],
   },
 ] as const;
 

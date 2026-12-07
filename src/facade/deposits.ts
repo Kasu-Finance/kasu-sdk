@@ -1,4 +1,4 @@
-import { ContractTransaction } from 'ethers';
+import { BigNumber, ContractTransaction } from 'ethers';
 
 import { UserLending } from '../services/UserLending/user-lending';
 
@@ -94,6 +94,32 @@ export class DepositsFacade {
             trancheId,
             userAddress,
         );
+    }
+
+    /**
+     * The payouts held for `user` in `poolId`, in the stable token's base
+     * units (`LendingPoolManager.userClaimableAssets`). A clearing that could
+     * not transfer a withdrawal payout or a deposit refund to the lender holds
+     * it here; `claimAssets` pays it out. Read on-chain.
+     */
+    async getUserClaimableAssets(
+        poolId: string,
+        userAddress: string,
+    ): Promise<BigNumber> {
+        return await this._userLending.getUserClaimableAssets(
+            poolId,
+            userAddress,
+        );
+    }
+
+    /**
+     * Claim every payout held for the connected wallet in `poolId`. The
+     * funds go to the connected wallet: there is no recipient parameter, by
+     * design. Reverts with `NoAssetsToClaim` when nothing is held.
+     */
+    async claimAssets(poolId: string): Promise<ContractTransaction> {
+        this.assertWritable();
+        return await this._userLending.claimAssets(poolId);
     }
 
     /**

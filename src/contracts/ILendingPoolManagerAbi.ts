@@ -150,18 +150,23 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     "cancelDepositRequest(address,uint256)": FunctionFragment;
     "cancelFixedTermDepositWithdrawalRequest(address,uint256)": FunctionFragment;
     "cancelWithdrawalRequest(address,uint256)": FunctionFragment;
+    "claimAssets(address)": FunctionFragment;
     "claimRepaidLoss(address,address,uint256)": FunctionFragment;
     "createPool((string,string,uint256,uint256,(uint256,uint256,uint256,uint256)[],address,address,uint256))": FunctionFragment;
     "depositFirstLossCapital(address,uint256)": FunctionFragment;
     "doClearing(address,uint256,uint256,uint256,uint256,(uint256,uint256[],uint256,uint256),bool)": FunctionFragment;
     "endFixedTermDeposit(address,uint256,uint256)": FunctionFragment;
+    "exitStoppedPoolFixedTermDeposit(address,uint256,uint256)": FunctionFragment;
+    "forceAcceptWithdrawalRequest(address,uint256,uint256)": FunctionFragment;
     "forceCancelDepositRequest(address,uint256)": FunctionFragment;
     "forceCancelWithdrawalRequest(address,uint256)": FunctionFragment;
     "forceImmediateWithdrawal(address,address,address,uint256)": FunctionFragment;
     "initialize(address,address,address,address)": FunctionFragment;
     "isLendingPool(address)": FunctionFragment;
+    "kasuController()": FunctionFragment;
     "lendingPools(address)": FunctionFragment;
     "lockDepositForFixedTerm(address,address,uint256,uint256)": FunctionFragment;
+    "redirectHeldAssets(address,address,address)": FunctionFragment;
     "repayLoss(address,address,uint256,uint256)": FunctionFragment;
     "repayOwedFunds(address,uint256,address)": FunctionFragment;
     "reportLoss(address,uint256,bool)": FunctionFragment;
@@ -182,6 +187,7 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     "updateTrancheDesiredRatios(address,uint256[])": FunctionFragment;
     "updateTrancheInterestRate(address,address,uint256)": FunctionFragment;
     "updateTrancheInterestRateChangeEpochDelay(address,uint256)": FunctionFragment;
+    "userClaimableAssets(address,address)": FunctionFragment;
     "withdrawFirstLossCapital(address,uint256,address)": FunctionFragment;
   };
 
@@ -192,18 +198,23 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
       | "cancelDepositRequest"
       | "cancelFixedTermDepositWithdrawalRequest"
       | "cancelWithdrawalRequest"
+      | "claimAssets"
       | "claimRepaidLoss"
       | "createPool"
       | "depositFirstLossCapital"
       | "doClearing"
       | "endFixedTermDeposit"
+      | "exitStoppedPoolFixedTermDeposit"
+      | "forceAcceptWithdrawalRequest"
       | "forceCancelDepositRequest"
       | "forceCancelWithdrawalRequest"
       | "forceImmediateWithdrawal"
       | "initialize"
       | "isLendingPool"
+      | "kasuController"
       | "lendingPools"
       | "lockDepositForFixedTerm"
+      | "redirectHeldAssets"
       | "repayLoss"
       | "repayOwedFunds"
       | "reportLoss"
@@ -224,6 +235,7 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
       | "updateTrancheDesiredRatios"
       | "updateTrancheInterestRate"
       | "updateTrancheInterestRateChangeEpochDelay"
+      | "userClaimableAssets"
       | "withdrawFirstLossCapital"
   ): FunctionFragment;
 
@@ -247,6 +259,7 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     functionFragment: "cancelWithdrawalRequest",
     values: [string, BigNumberish]
   ): string;
+  encodeFunctionData(functionFragment: "claimAssets", values: [string]): string;
   encodeFunctionData(
     functionFragment: "claimRepaidLoss",
     values: [string, string, BigNumberish]
@@ -276,6 +289,14 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     values: [string, BigNumberish, BigNumberish]
   ): string;
   encodeFunctionData(
+    functionFragment: "exitStoppedPoolFixedTermDeposit",
+    values: [string, BigNumberish, BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "forceAcceptWithdrawalRequest",
+    values: [string, BigNumberish, BigNumberish]
+  ): string;
+  encodeFunctionData(
     functionFragment: "forceCancelDepositRequest",
     values: [string, BigNumberish]
   ): string;
@@ -296,12 +317,20 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     values: [string]
   ): string;
   encodeFunctionData(
+    functionFragment: "kasuController",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
     functionFragment: "lendingPools",
     values: [string]
   ): string;
   encodeFunctionData(
     functionFragment: "lockDepositForFixedTerm",
     values: [string, string, BigNumberish, BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "redirectHeldAssets",
+    values: [string, string, string]
   ): string;
   encodeFunctionData(
     functionFragment: "repayLoss",
@@ -392,6 +421,10 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     values: [string, BigNumberish]
   ): string;
   encodeFunctionData(
+    functionFragment: "userClaimableAssets",
+    values: [string, string]
+  ): string;
+  encodeFunctionData(
     functionFragment: "withdrawFirstLossCapital",
     values: [string, BigNumberish, string]
   ): string;
@@ -417,6 +450,10 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "claimAssets",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "claimRepaidLoss",
     data: BytesLike
   ): Result;
@@ -428,6 +465,14 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
   decodeFunctionResult(functionFragment: "doClearing", data: BytesLike): Result;
   decodeFunctionResult(
     functionFragment: "endFixedTermDeposit",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "exitStoppedPoolFixedTermDeposit",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "forceAcceptWithdrawalRequest",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -448,11 +493,19 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "kasuController",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "lendingPools",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
     functionFragment: "lockDepositForFixedTerm",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "redirectHeldAssets",
     data: BytesLike
   ): Result;
   decodeFunctionResult(functionFragment: "repayLoss", data: BytesLike): Result;
@@ -530,16 +583,22 @@ export interface ILendingPoolManagerAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "userClaimableAssets",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "withdrawFirstLossCapital",
     data: BytesLike
   ): Result;
 
   events: {
     "DepositDataAdded(address,uint256,bytes)": EventFragment;
+    "HeldAssetsRedirected(address,address,address,uint256)": EventFragment;
     "Initialized(uint64)": EventFragment;
   };
 
   getEvent(nameOrSignatureOrTopic: "DepositDataAdded"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "HeldAssetsRedirected"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "Initialized"): EventFragment;
 }
 
@@ -555,6 +614,20 @@ export type DepositDataAddedEvent = TypedEvent<
 
 export type DepositDataAddedEventFilter =
   TypedEventFilter<DepositDataAddedEvent>;
+
+export interface HeldAssetsRedirectedEventObject {
+  lendingPool: string;
+  user: string;
+  recipient: string;
+  amount: BigNumber;
+}
+export type HeldAssetsRedirectedEvent = TypedEvent<
+  [string, string, string, BigNumber],
+  HeldAssetsRedirectedEventObject
+>;
+
+export type HeldAssetsRedirectedEventFilter =
+  TypedEventFilter<HeldAssetsRedirectedEvent>;
 
 export interface InitializedEventObject {
   version: BigNumber;
@@ -623,6 +696,11 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    claimAssets(
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     claimRepaidLoss(
       lendingPool: string,
       tranche: string,
@@ -659,6 +737,20 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    exitStoppedPoolFixedTermDeposit(
+      lendingPool: string,
+      fixedTermDepositId: BigNumberish,
+      arrayIndex: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    forceAcceptWithdrawalRequest(
+      lendingPool: string,
+      wNftID: BigNumberish,
+      acceptedShares: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     forceCancelDepositRequest(
       lendingPool: string,
       dNftID: BigNumberish,
@@ -692,6 +784,8 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<[boolean]>;
 
+    kasuController(overrides?: CallOverrides): Promise<[string]>;
+
     lendingPools(
       arg0: string,
       overrides?: CallOverrides
@@ -702,6 +796,13 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       tranche: string,
       amount: BigNumberish,
       fixedTermConfigId: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
+    redirectHeldAssets(
+      lendingPool: string,
+      user: string,
+      recipient: string,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
@@ -844,6 +945,12 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    userClaimableAssets(
+      lendingPool: string,
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
     withdrawFirstLossCapital(
       lendingPool: string,
       withdrawAmount: BigNumberish,
@@ -885,6 +992,11 @@ export interface ILendingPoolManagerAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  claimAssets(
+    lendingPool: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   claimRepaidLoss(
     lendingPool: string,
     tranche: string,
@@ -921,6 +1033,20 @@ export interface ILendingPoolManagerAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  exitStoppedPoolFixedTermDeposit(
+    lendingPool: string,
+    fixedTermDepositId: BigNumberish,
+    arrayIndex: BigNumberish,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  forceAcceptWithdrawalRequest(
+    lendingPool: string,
+    wNftID: BigNumberish,
+    acceptedShares: BigNumberish,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   forceCancelDepositRequest(
     lendingPool: string,
     dNftID: BigNumberish,
@@ -954,6 +1080,8 @@ export interface ILendingPoolManagerAbi extends BaseContract {
     overrides?: CallOverrides
   ): Promise<boolean>;
 
+  kasuController(overrides?: CallOverrides): Promise<string>;
+
   lendingPools(
     arg0: string,
     overrides?: CallOverrides
@@ -964,6 +1092,13 @@ export interface ILendingPoolManagerAbi extends BaseContract {
     tranche: string,
     amount: BigNumberish,
     fixedTermConfigId: BigNumberish,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
+  redirectHeldAssets(
+    lendingPool: string,
+    user: string,
+    recipient: string,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
@@ -1106,6 +1241,12 @@ export interface ILendingPoolManagerAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  userClaimableAssets(
+    lendingPool: string,
+    user: string,
+    overrides?: CallOverrides
+  ): Promise<BigNumber>;
+
   withdrawFirstLossCapital(
     lendingPool: string,
     withdrawAmount: BigNumberish,
@@ -1147,6 +1288,11 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<void>;
 
+    claimAssets(
+      lendingPool: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     claimRepaidLoss(
       lendingPool: string,
       tranche: string,
@@ -1183,6 +1329,20 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<void>;
 
+    exitStoppedPoolFixedTermDeposit(
+      lendingPool: string,
+      fixedTermDepositId: BigNumberish,
+      arrayIndex: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
+    forceAcceptWithdrawalRequest(
+      lendingPool: string,
+      wNftID: BigNumberish,
+      acceptedShares: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
     forceCancelDepositRequest(
       lendingPool: string,
       dNftID: BigNumberish,
@@ -1216,6 +1376,8 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<boolean>;
 
+    kasuController(overrides?: CallOverrides): Promise<string>;
+
     lendingPools(
       arg0: string,
       overrides?: CallOverrides
@@ -1228,6 +1390,13 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       fixedTermConfigId: BigNumberish,
       overrides?: CallOverrides
     ): Promise<void>;
+
+    redirectHeldAssets(
+      lendingPool: string,
+      user: string,
+      recipient: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
 
     repayLoss(
       lendingPool: string,
@@ -1368,6 +1537,12 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<void>;
 
+    userClaimableAssets(
+      lendingPool: string,
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     withdrawFirstLossCapital(
       lendingPool: string,
       withdrawAmount: BigNumberish,
@@ -1387,6 +1562,19 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       dNftID?: BigNumberish | null,
       data?: null
     ): DepositDataAddedEventFilter;
+
+    "HeldAssetsRedirected(address,address,address,uint256)"(
+      lendingPool?: string | null,
+      user?: string | null,
+      recipient?: string | null,
+      amount?: null
+    ): HeldAssetsRedirectedEventFilter;
+    HeldAssetsRedirected(
+      lendingPool?: string | null,
+      user?: string | null,
+      recipient?: string | null,
+      amount?: null
+    ): HeldAssetsRedirectedEventFilter;
 
     "Initialized(uint64)"(version?: null): InitializedEventFilter;
     Initialized(version?: null): InitializedEventFilter;
@@ -1426,6 +1614,11 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
+    claimAssets(
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     claimRepaidLoss(
       lendingPool: string,
       tranche: string,
@@ -1462,6 +1655,20 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
+    exitStoppedPoolFixedTermDeposit(
+      lendingPool: string,
+      fixedTermDepositId: BigNumberish,
+      arrayIndex: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    forceAcceptWithdrawalRequest(
+      lendingPool: string,
+      wNftID: BigNumberish,
+      acceptedShares: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     forceCancelDepositRequest(
       lendingPool: string,
       dNftID: BigNumberish,
@@ -1495,6 +1702,8 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
+    kasuController(overrides?: CallOverrides): Promise<BigNumber>;
+
     lendingPools(arg0: string, overrides?: CallOverrides): Promise<BigNumber>;
 
     lockDepositForFixedTerm(
@@ -1502,6 +1711,13 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       tranche: string,
       amount: BigNumberish,
       fixedTermConfigId: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    redirectHeldAssets(
+      lendingPool: string,
+      user: string,
+      recipient: string,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
@@ -1642,6 +1858,12 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       lendingPool: string,
       epochDelay: BigNumberish,
       overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
+    userClaimableAssets(
+      lendingPool: string,
+      user: string,
+      overrides?: CallOverrides
     ): Promise<BigNumber>;
 
     withdrawFirstLossCapital(
@@ -1686,6 +1908,11 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
+    claimAssets(
+      lendingPool: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     claimRepaidLoss(
       lendingPool: string,
       tranche: string,
@@ -1722,6 +1949,20 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
+    exitStoppedPoolFixedTermDeposit(
+      lendingPool: string,
+      fixedTermDepositId: BigNumberish,
+      arrayIndex: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    forceAcceptWithdrawalRequest(
+      lendingPool: string,
+      wNftID: BigNumberish,
+      acceptedShares: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     forceCancelDepositRequest(
       lendingPool: string,
       dNftID: BigNumberish,
@@ -1755,6 +1996,8 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    kasuController(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
     lendingPools(
       arg0: string,
       overrides?: CallOverrides
@@ -1765,6 +2008,13 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       tranche: string,
       amount: BigNumberish,
       fixedTermConfigId: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    redirectHeldAssets(
+      lendingPool: string,
+      user: string,
+      recipient: string,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
@@ -1905,6 +2155,12 @@ export interface ILendingPoolManagerAbi extends BaseContract {
       lendingPool: string,
       epochDelay: BigNumberish,
       overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    userClaimableAssets(
+      lendingPool: string,
+      user: string,
+      overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
     withdrawFirstLossCapital(

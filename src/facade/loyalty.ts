@@ -71,12 +71,19 @@ export class LoyaltyFacade {
     constructor(private readonly _config: LoyaltyFacadeConfig) {}
 
     /**
-     * The lender's loyalty status, read from chain in ONE call (Multicall3),
-     * so every figure comes from the same block.
+     * The lender's loyalty status, every figure read from chain in ONE
+     * Multicall3 call, so from the same block. (A first, small multicall
+     * reads the epoch schedule, to know which second's rKSU the level counts;
+     * the main call reads that schedule again and is retried once if an
+     * epoch boundary fell between the two.)
      *
      * Reads: `SystemVariables.loyaltyThresholds`, `ksuEpochTokenPriceFresh`
-     * (the price the contract's own level read uses); `KSULocking.balanceOf`
-     * (rKSU) and `userTotalDeposits` (KASU locked);
+     * (the price the contract's own level read uses),
+     * `nextEpochStartTimestamp` and `clearingPeriodLength`;
+     * `KSULocking.rKSUBalanceAt(user, T)` (the rKSU the level counts — T is
+     * the second before this epoch's clearing window opens, as
+     * `UserManager._loyaltyParameters` sets it), `balanceOf` (rKSU held now)
+     * and `userTotalDeposits` (KASU locked);
      * `UserManager.userTotalPendingAndActiveDepositedAmountForCurrentEpoch`
      * (the lent amount the level counts now), `userTotalPendingAndActiveDepositedAmount`
      * (pending up to the NEXT epoch — the requirements use the larger) and
@@ -187,17 +194,98 @@ export class LoyaltyFacade {
                     [level],
                 ),
             })),
-        ].map((call) => ({ ...call, allowFailure: false }));
+        ];
 
-        const results = (await multicall.callStatic.aggregate3(
-            calls,
-        )) as Aggregate3Result[];
-        if (results.length !== calls.length) {
-            throw new Error(
-                'loyalty.getStatus: multicall returned the wrong number of results',
+        const run = async (
+            batch: { target: string; callData: string }[],
+        ): Promise<string[]> => {
+            const withFlags = batch.map((call) => ({
+                ...call,
+                allowFailure: false,
+            }));
+            const results = (await multicall.callStatic.aggregate3(
+                withFlags,
+            )) as Aggregate3Result[];
+            if (results.length !== withFlags.length) {
+                throw new Error(
+                    'loyalty.getStatus: multicall returned the wrong number of results',
+                );
+            }
+            return results.map((r) => r.returnData);
+        };
+        const scheduleCalls = [
+            {
+                target: contracts.SystemVariables,
+                callData: systemVariables.encodeFunctionData(
+                    'nextEpochStartTimestamp',
+                ),
+            },
+            {
+                target: contracts.SystemVariables,
+                callData: systemVariables.encodeFunctionData(
+                    'clearingPeriodLength',
+                ),
+            },
+        ];
+        const decodeSchedule = (
+            next: string,
+            clearing: string,
+        ): { next: BigNumber; clearing: BigNumber } => ({
+            next: (
+                systemVariables.decodeFunctionResult(
+                    'nextEpochStartTimestamp',
+                    next,
+                ) as unknown as [BigNumber]
+            )[0],
+            clearing: (
+                systemVariables.decodeFunctionResult(
+                    'clearingPeriodLength',
+                    clearing,
+                ) as unknown as [BigNumber]
+            )[0],
+        });
+        // `UserManager._loyaltyParameters`: the rKSU held just before this
+        // epoch's clearing window opens (REFIX-5). While that second is still
+        // ahead, `rKSUBalanceAt` answers the current balance.
+        const rKsuTimestamp = (schedule: {
+            next: BigNumber;
+            clearing: BigNumber;
+        }): BigNumber => schedule.next.sub(schedule.clearing).sub(1);
+
+        const first = await run(scheduleCalls);
+        let schedule = decodeSchedule(first[0], first[1]);
+        let data: string[] = [];
+        for (let attempt = 0; ; attempt++) {
+            const timestamp = rKsuTimestamp(schedule);
+            data = await run([
+                ...calls,
+                ...scheduleCalls,
+                {
+                    target: contracts.IKSULocking,
+                    callData: locking.encodeFunctionData('rKSUBalanceAt', [
+                        address,
+                        timestamp,
+                    ]),
+                },
+            ]);
+            const seenSchedule = decodeSchedule(
+                data[calls.length],
+                data[calls.length + 1],
             );
+            if (rKsuTimestamp(seenSchedule).eq(timestamp)) break;
+            // An epoch boundary fell between the two reads: read again with
+            // the schedule of the block the main call saw.
+            if (attempt >= 1) {
+                throw new Error(
+                    'loyalty.getStatus: the epoch schedule moved between reads',
+                );
+            }
+            schedule = seenSchedule;
         }
-        const data = results.map((r) => r.returnData);
+        const [levelRksu] = locking.decodeFunctionResult(
+            'rKSUBalanceAt',
+            data[calls.length + 2],
+        ) as unknown as [BigNumber];
 
         const big = (v: BigNumber): bigint => BigInt(v.toString());
         const [blockNumber] = multicallInterface.decodeFunctionResult(
@@ -244,6 +332,7 @@ export class LoyaltyFacade {
             thresholdsBps: thresholds.map(big),
             ksuPrice: big(ksuPrice),
             rKsu: big(rKsu),
+            levelRksu: big(levelRksu),
             lockedKsu: big(lockedKsu),
             activeLent: big(activeLent),
             pendingLent: big(pendingLent),
@@ -253,7 +342,7 @@ export class LoyaltyFacade {
         };
         const block = blockNumber.toNumber();
         const computed = loyaltyLevelOf(
-            state.rKsu,
+            state.levelRksu,
             state.ksuPrice,
             state.activeLent + state.pendingLent,
             state.thresholdsBps,

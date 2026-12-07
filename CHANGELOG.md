@@ -3,6 +3,104 @@
 All notable changes to `@kasufinance/kasu-sdk`. Versions follow semantic
 versioning; earlier releases are described in their commit messages.
 
+## 2.19.0
+
+The kasu-contracts 2026-11 upgrade (live on Base, XDC AUDD and XDC USDC).
+
+### Fixed
+
+- **Base `KSUToken` is now the KASU token**
+  `0xCa506b64bD6bba01BA5f166B6d8DB99b8415ca50` — what `KSULocking.ksuToken()`
+  and `KSULockBonus.ksuToken()` return since the upgrade. The old KSU proxy
+  (`0x5D9b…eADBA`) is used by no contract. Until now `Locking.getUserKsuBalance`
+  and `getAvailableKsuBonus` read the old token, and an app approving or
+  signing a permit for `contracts.KSUToken` before `lockKSUTokens` /
+  `lockKSUWithPermit` targeted a token the locking contract no longer pulls.
+  This fixes only apps that take addresses from `CHAIN_CONFIGS`; apps that
+  pass their own address book (kasu-ui, kasu-app-admin) must change their
+  own KSU token address to KASU as well.
+- **`kasu.loyalty.getStatus` counts the rKSU the contract counts.** The
+  upgraded `UserManager._userLoyaltyLevel` reads
+  `KSULocking.rKSUBalanceAt(user, T)` — the rKSU held just before the current
+  epoch's clearing window opens (T = `nextEpochStartTimestamp` −
+  `clearingPeriodLength` − 1) — and gives level 0 at a KSU price outside
+  [`KSU_PRICE_MIN`, `KSU_PRICE_MAX`]. The SDK read `balanceOf`, so a lender who
+  locked inside the clearing window got `LoyaltyLevelMismatchError`. It now
+  reads the same balance at the same block; a small multicall reads the epoch
+  schedule first, and the main call is redone once if an epoch boundary falls
+  between them.
+  Inside the clearing window, show `levelRksu` beside `lockedValueUsd`: the
+  "additional" figures are based on the rKSU held now (`rKsu`).
+- **Domain `loyalty.ts`**: `loyaltyLevelOf` returns 0 and `requiredRksuFor`
+  returns `null` at an unusable price, as the contract now does (before: a
+  price of 0 still met thresholds of 0, and any rKSU with nothing lent was the
+  top level at any price).
+
+### Added
+
+- **Held payouts.** `UserLending.getUserClaimableAssets(lendingPool, user)` and
+  `kasu.deposits.getUserClaimableAssets(poolId, user)` read
+  `LendingPoolManager.userClaimableAssets` (on-chain, never the subgraph);
+  `UserLending.claimAssets(lendingPool)` and `kasu.deposits.claimAssets(poolId)`
+  send `LendingPoolManager.claimAssets(lendingPool)` — funds go to the caller,
+  and there is deliberately no recipient parameter. A clearing holds a payout
+  it could not transfer (e.g. a blocked address) instead of stopping.
+- `LoyaltyStatusSupported.levelRksu` (the rKSU the level counts) and the
+  optional `LoyaltyChainState.levelRksu`; `KSU_PRICE_MIN`, `KSU_PRICE_MAX`,
+  `isUsableKsuPrice`.
+- ABIs `IPendingPool` (`PendingPool`) and `IFixedTermDeposit`
+  (`FixedTermDeposit`), and their typechain bindings.
+- The revert decoder (`decodeRevert`, the deposit flow's `revertError`) also
+  reads the errors of the pending pool, the fixed-term contract, the lending
+  pool, the user manager and the controller — every contract a lender's call
+  reaches — so the upgrade's new errors (`NoAssetsToClaim`,
+  `FixedTermDepositBelowMinimum`, `FixedTermDepositZeroShares`,
+  `RepaymentAddressNotCaller`, `AssetTransferOutOfGas`, …) and
+  `EnforcedPause` name themselves instead of reading as a balance shortfall.
+
+### Changed
+
+- **Every ABI regenerated from the upgraded kasu-contracts artifacts**, so new
+  functions, events and errors are typed and decode (`rKSUBalanceAt`,
+  `ksuToken`, `isLegacyLock`, `userClaimableAssets`, `claimAssets`,
+  `performanceFeeFor`, `performanceFeeForEpoch`, `TrancheInterestAccrued`, …).
+  No function the SDK calls changed signature. TYPE-LEVEL BREAK for direct
+  users of the generated bindings: entries that no deployed contract has are
+  gone — `IClearingCoordinator.doClearing` with six parameters (it takes seven
+  on chain), `ISystemVariables.trancheNameInfo(uint256)` (two on chain),
+  `ILendingPoolFactory.createPool` with the old config struct,
+  `ILendingPool.getClearingConfig` / `getLendingPoolInfo` / the three-argument
+  `DepositAccepted`, `IKasuController.requirePaused` /
+  `checkIsAdminOrVaultAdmin` / `LendingPoolOwnershipGranted`,
+  `IUserLoyaltyRewards.recoverERC20`, and the four-argument
+  `emitUserLoyaltyReward` (five since the upgrade; UserManager-only). Each of
+  these reverted on chain already. No Kasu application calls any of them.
+  `IUserManager.userLendingPools` is now typed `view` (it is), not a
+  transaction.
+
+### Subgraph URLs are stable tags
+
+- `CHAIN_CONFIGS.{base,xdc,'xdc-usdc'}.subgraphUrl` now point at the Goldsky
+  `prod` tag of each subgraph (`…/subgraphs/kasu-base/prod/gn`,
+  `…/kasu-xdc/prod/gn`, `…/kasu-xdc-usdc/prod/gn`) instead of a version
+  (`v1.0.13`, `v1.0.0`, `v1.0.0`). The tag is moved to each new version once
+  it has synced, so a subgraph upgrade needs no SDK release; the version
+  behind each tag is recorded in kasu-subgraph. Every SDK query was validated
+  against the generated API schema of both the versions serving today and the
+  2026-11 versions (`kasu-base/v1.0.14`, `kasu-xdc/v1.0.1`,
+  `kasu-xdc-usdc/v1.0.1`); the SDK reads none of their new entities. Plume
+  keeps its legacy URL.
+
+### Not changed (known)
+
+- `getPerformanceFee` / `getPerformanceFeePercent` still read the subgraph's
+  one global fee. The upgrade adds per-pool and per-tranche fees
+  (`SystemVariables.performanceFeeForEpoch(pool, tranche, epoch)`); none is
+  set, and the rollout rule is that none is set until the apps read them.
+- `Locking.getUserLocks`, `getRKSUvsStableRatio` and
+  `Portfolio.calculateWeeklyKsuBonusRewards` (the older float path) still
+  price the current rKSU; use `kasu.loyalty.getStatus` for the level.
+
 ## 2.18.0
 
 A loyalty status reader: the lender's level, every

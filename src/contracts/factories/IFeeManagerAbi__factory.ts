@@ -11,68 +11,68 @@ import type {
 
 const _abi = [
   {
-    anonymous: false,
+    type: "function",
+    name: "claimProtocolFees",
+    inputs: [],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "function",
+    name: "emitFees",
     inputs: [
       {
-        indexed: true,
-        internalType: "address",
+        name: "amount",
+        type: "uint256",
+        internalType: "uint256",
+      },
+    ],
+    outputs: [],
+    stateMutability: "nonpayable",
+  },
+  {
+    type: "event",
+    name: "FeesEmitted",
+    inputs: [
+      {
         name: "lendingPoolAddress",
         type: "address",
-      },
-      {
-        indexed: false,
-        internalType: "uint256",
-        name: "ecosystemFeeAmount",
-        type: "uint256",
-      },
-      {
-        indexed: false,
-        internalType: "uint256",
-        name: "protocolFeeAmount",
-        type: "uint256",
-      },
-    ],
-    name: "FeesEmitted",
-    type: "event",
-  },
-  {
-    anonymous: false,
-    inputs: [
-      {
         indexed: true,
         internalType: "address",
-        name: "user",
-        type: "address",
       },
       {
+        name: "ecosystemFeeAmount",
+        type: "uint256",
         indexed: false,
         internalType: "uint256",
-        name: "amount",
+      },
+      {
+        name: "protocolFeeAmount",
         type: "uint256",
+        indexed: false,
+        internalType: "uint256",
       },
     ],
-    name: "ProtocolFeesClaimed",
+    anonymous: false,
+  },
+  {
     type: "event",
-  },
-  {
-    inputs: [],
-    name: "claimProtocolFees",
-    outputs: [],
-    stateMutability: "nonpayable",
-    type: "function",
-  },
-  {
+    name: "ProtocolFeesClaimed",
     inputs: [
       {
-        internalType: "uint256",
+        name: "user",
+        type: "address",
+        indexed: true,
+        internalType: "address",
+      },
+      {
         name: "amount",
         type: "uint256",
+        indexed: false,
+        internalType: "uint256",
       },
     ],
-    name: "emitFees",
-    outputs: [],
-    stateMutability: "nonpayable",
-    type: "function",
+    anonymous: false,
   },
 ] as const;
 

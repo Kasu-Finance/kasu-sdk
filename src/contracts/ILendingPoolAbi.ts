@@ -45,6 +45,56 @@ export type ClearingConfigurationStructOutput = [
   minExcessPercentage: BigNumber;
 };
 
+export type CreateTrancheConfigStruct = {
+  ratio: BigNumberish;
+  interestRate: BigNumberish;
+  minDepositAmount: BigNumberish;
+  maxDepositAmount: BigNumberish;
+};
+
+export type CreateTrancheConfigStructOutput = [
+  BigNumber,
+  BigNumber,
+  BigNumber,
+  BigNumber
+] & {
+  ratio: BigNumber;
+  interestRate: BigNumber;
+  minDepositAmount: BigNumber;
+  maxDepositAmount: BigNumber;
+};
+
+export type CreatePoolConfigStruct = {
+  poolName: string;
+  poolSymbol: string;
+  targetExcessLiquidityPercentage: BigNumberish;
+  minExcessLiquidityPercentage: BigNumberish;
+  tranches: CreateTrancheConfigStruct[];
+  poolAdmin: string;
+  drawRecipient: string;
+  desiredDrawAmount: BigNumberish;
+};
+
+export type CreatePoolConfigStructOutput = [
+  string,
+  string,
+  BigNumber,
+  BigNumber,
+  CreateTrancheConfigStructOutput[],
+  string,
+  string,
+  BigNumber
+] & {
+  poolName: string;
+  poolSymbol: string;
+  targetExcessLiquidityPercentage: BigNumber;
+  minExcessLiquidityPercentage: BigNumber;
+  tranches: CreateTrancheConfigStructOutput[];
+  poolAdmin: string;
+  drawRecipient: string;
+  desiredDrawAmount: BigNumber;
+};
+
 export type LendingPoolInfoStruct = {
   trancheAddresses: string[];
   pendingPool: string;
@@ -104,27 +154,40 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     "acceptDeposit(address,address,uint256)": FunctionFragment;
     "acceptWithdrawal(address,address,uint256)": FunctionFragment;
     "allowance(address,address)": FunctionFragment;
+    "applyFixedRateInterests(address,address,uint256,uint256,uint256)": FunctionFragment;
     "applyInterests(uint256)": FunctionFragment;
     "approve(address,uint256)": FunctionFragment;
     "availableFunds()": FunctionFragment;
     "balanceOf(address)": FunctionFragment;
     "calculateMaximumLossAmount()": FunctionFragment;
+    "claimAssets(address,address)": FunctionFragment;
     "claimRepaidLoss(address,address,uint256)": FunctionFragment;
+    "claimableAssets(address)": FunctionFragment;
+    "clearingConfiguration()": FunctionFragment;
+    "decimals()": FunctionFragment;
     "depositFirstLossCapital(uint256)": FunctionFragment;
     "drawFunds(uint256)": FunctionFragment;
     "feesOwedAmount()": FunctionFragment;
+    "firstLossCapital()": FunctionFragment;
     "forceImmediateWithdrawal(address,address,uint256)": FunctionFragment;
-    "getClearingConfig()": FunctionFragment;
-    "getLendingPoolInfo()": FunctionFragment;
+    "initialize((string,string,uint256,uint256,(uint256,uint256,uint256,uint256)[],address,address,uint256),(address[],address))": FunctionFragment;
+    "isLendingPoolStopped()": FunctionFragment;
     "isLendingPoolTranche(address)": FunctionFragment;
+    "lendingPoolInfo()": FunctionFragment;
     "lendingPoolTrancheCount()": FunctionFragment;
     "lendingPoolTranches()": FunctionFragment;
+    "name()": FunctionFragment;
+    "nextLossId()": FunctionFragment;
+    "payOwedFees()": FunctionFragment;
     "pendingPool()": FunctionFragment;
+    "performanceFeeSnapshot(address,uint256)": FunctionFragment;
     "poolConfiguration()": FunctionFragment;
     "repayLoss(address,uint256,uint256)": FunctionFragment;
     "repayOwedFunds(uint256)": FunctionFragment;
     "reportLoss(uint256,bool)": FunctionFragment;
     "stop()": FunctionFragment;
+    "symbol()": FunctionFragment;
+    "totalClaimableAssets()": FunctionFragment;
     "totalSupply()": FunctionFragment;
     "trancheConfigurationDepositLimits(address)": FunctionFragment;
     "trancheIndex(address)": FunctionFragment;
@@ -150,27 +213,40 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
       | "acceptDeposit"
       | "acceptWithdrawal"
       | "allowance"
+      | "applyFixedRateInterests"
       | "applyInterests"
       | "approve"
       | "availableFunds"
       | "balanceOf"
       | "calculateMaximumLossAmount"
+      | "claimAssets"
       | "claimRepaidLoss"
+      | "claimableAssets"
+      | "clearingConfiguration"
+      | "decimals"
       | "depositFirstLossCapital"
       | "drawFunds"
       | "feesOwedAmount"
+      | "firstLossCapital"
       | "forceImmediateWithdrawal"
-      | "getClearingConfig"
-      | "getLendingPoolInfo"
+      | "initialize"
+      | "isLendingPoolStopped"
       | "isLendingPoolTranche"
+      | "lendingPoolInfo"
       | "lendingPoolTrancheCount"
       | "lendingPoolTranches"
+      | "name"
+      | "nextLossId"
+      | "payOwedFees"
       | "pendingPool"
+      | "performanceFeeSnapshot"
       | "poolConfiguration"
       | "repayLoss"
       | "repayOwedFunds"
       | "reportLoss"
       | "stop"
+      | "symbol"
+      | "totalClaimableAssets"
       | "totalSupply"
       | "trancheConfigurationDepositLimits"
       | "trancheIndex"
@@ -204,6 +280,10 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     values: [string, string]
   ): string;
   encodeFunctionData(
+    functionFragment: "applyFixedRateInterests",
+    values: [string, string, BigNumberish, BigNumberish, BigNumberish]
+  ): string;
+  encodeFunctionData(
     functionFragment: "applyInterests",
     values: [BigNumberish]
   ): string;
@@ -221,9 +301,22 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     values?: undefined
   ): string;
   encodeFunctionData(
+    functionFragment: "claimAssets",
+    values: [string, string]
+  ): string;
+  encodeFunctionData(
     functionFragment: "claimRepaidLoss",
     values: [string, string, BigNumberish]
   ): string;
+  encodeFunctionData(
+    functionFragment: "claimableAssets",
+    values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "clearingConfiguration",
+    values?: undefined
+  ): string;
+  encodeFunctionData(functionFragment: "decimals", values?: undefined): string;
   encodeFunctionData(
     functionFragment: "depositFirstLossCapital",
     values: [BigNumberish]
@@ -237,20 +330,28 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     values?: undefined
   ): string;
   encodeFunctionData(
+    functionFragment: "firstLossCapital",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
     functionFragment: "forceImmediateWithdrawal",
     values: [string, string, BigNumberish]
   ): string;
   encodeFunctionData(
-    functionFragment: "getClearingConfig",
-    values?: undefined
+    functionFragment: "initialize",
+    values: [CreatePoolConfigStruct, LendingPoolInfoStruct]
   ): string;
   encodeFunctionData(
-    functionFragment: "getLendingPoolInfo",
+    functionFragment: "isLendingPoolStopped",
     values?: undefined
   ): string;
   encodeFunctionData(
     functionFragment: "isLendingPoolTranche",
     values: [string]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "lendingPoolInfo",
+    values?: undefined
   ): string;
   encodeFunctionData(
     functionFragment: "lendingPoolTrancheCount",
@@ -260,9 +361,22 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     functionFragment: "lendingPoolTranches",
     values?: undefined
   ): string;
+  encodeFunctionData(functionFragment: "name", values?: undefined): string;
+  encodeFunctionData(
+    functionFragment: "nextLossId",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "payOwedFees",
+    values?: undefined
+  ): string;
   encodeFunctionData(
     functionFragment: "pendingPool",
     values?: undefined
+  ): string;
+  encodeFunctionData(
+    functionFragment: "performanceFeeSnapshot",
+    values: [string, BigNumberish]
   ): string;
   encodeFunctionData(
     functionFragment: "poolConfiguration",
@@ -281,6 +395,11 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     values: [BigNumberish, boolean]
   ): string;
   encodeFunctionData(functionFragment: "stop", values?: undefined): string;
+  encodeFunctionData(functionFragment: "symbol", values?: undefined): string;
+  encodeFunctionData(
+    functionFragment: "totalClaimableAssets",
+    values?: undefined
+  ): string;
   encodeFunctionData(
     functionFragment: "totalSupply",
     values?: undefined
@@ -361,6 +480,10 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
   ): Result;
   decodeFunctionResult(functionFragment: "allowance", data: BytesLike): Result;
   decodeFunctionResult(
+    functionFragment: "applyFixedRateInterests",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "applyInterests",
     data: BytesLike
   ): Result;
@@ -375,9 +498,22 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "claimAssets",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "claimRepaidLoss",
     data: BytesLike
   ): Result;
+  decodeFunctionResult(
+    functionFragment: "claimableAssets",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "clearingConfiguration",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(functionFragment: "decimals", data: BytesLike): Result;
   decodeFunctionResult(
     functionFragment: "depositFirstLossCapital",
     data: BytesLike
@@ -388,19 +524,24 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "firstLossCapital",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "forceImmediateWithdrawal",
     data: BytesLike
   ): Result;
+  decodeFunctionResult(functionFragment: "initialize", data: BytesLike): Result;
   decodeFunctionResult(
-    functionFragment: "getClearingConfig",
-    data: BytesLike
-  ): Result;
-  decodeFunctionResult(
-    functionFragment: "getLendingPoolInfo",
+    functionFragment: "isLendingPoolStopped",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
     functionFragment: "isLendingPoolTranche",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "lendingPoolInfo",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -411,8 +552,18 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
     functionFragment: "lendingPoolTranches",
     data: BytesLike
   ): Result;
+  decodeFunctionResult(functionFragment: "name", data: BytesLike): Result;
+  decodeFunctionResult(functionFragment: "nextLossId", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "payOwedFees",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "pendingPool",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
+    functionFragment: "performanceFeeSnapshot",
     data: BytesLike
   ): Result;
   decodeFunctionResult(
@@ -426,6 +577,11 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
   ): Result;
   decodeFunctionResult(functionFragment: "reportLoss", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "stop", data: BytesLike): Result;
+  decodeFunctionResult(functionFragment: "symbol", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "totalClaimableAssets",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "totalSupply",
     data: BytesLike
@@ -498,19 +654,27 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
 
   events: {
     "Approval(address,address,uint256)": EventFragment;
-    "DepositAccepted(address,address,uint256)": EventFragment;
+    "AssetsHeldForClaim(address,uint256)": EventFragment;
+    "DepositAccepted(address,address,uint256,uint256)": EventFragment;
+    "FeesOwedDecreased(uint256,uint256)": EventFragment;
     "FeesOwedIncreased(uint256,uint256)": EventFragment;
     "FirstLossCapitalAdded(uint256)": EventFragment;
     "FirstLossCapitalLossReported(uint256,uint256)": EventFragment;
     "FirstLossCapitalWithdrawn(uint256)": EventFragment;
+    "FixedInterestDiffApplied(address,address,uint256,int256,int256)": EventFragment;
     "FundsDrawn(uint256)": EventFragment;
+    "HeldAssetsClaimed(address,address,uint256)": EventFragment;
     "ImmediateWithdrawal(address,address,uint256,uint256)": EventFragment;
+    "Initialized(uint64)": EventFragment;
     "InterestApplied(address,uint256,uint256)": EventFragment;
     "LendingPoolStopped()": EventFragment;
     "LossReported(uint256)": EventFragment;
     "OwedFundsRepaid(uint256,uint256)": EventFragment;
     "PaidFees(uint256)": EventFragment;
+    "PaidFeesFromAvailableFunds(uint256)": EventFragment;
     "RemovedTrancheInterestRateUpdate(address,uint256,uint256)": EventFragment;
+    "TrancheFixedInterestDiffAccrued(address,uint256,address,int256,uint256,int256)": EventFragment;
+    "TrancheInterestAccrued(address,uint256,uint256,uint256,uint256)": EventFragment;
     "Transfer(address,address,uint256)": EventFragment;
     "UpdatedDesiredDrawAmount(uint256)": EventFragment;
     "UpdatedDrawRecipient(address)": EventFragment;
@@ -525,23 +689,33 @@ export interface ILendingPoolAbiInterface extends utils.Interface {
   };
 
   getEvent(nameOrSignatureOrTopic: "Approval"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "AssetsHeldForClaim"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "DepositAccepted"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "FeesOwedDecreased"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "FeesOwedIncreased"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "FirstLossCapitalAdded"): EventFragment;
   getEvent(
     nameOrSignatureOrTopic: "FirstLossCapitalLossReported"
   ): EventFragment;
   getEvent(nameOrSignatureOrTopic: "FirstLossCapitalWithdrawn"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "FixedInterestDiffApplied"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "FundsDrawn"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "HeldAssetsClaimed"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "ImmediateWithdrawal"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "Initialized"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "InterestApplied"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LendingPoolStopped"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "LossReported"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "OwedFundsRepaid"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "PaidFees"): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "PaidFeesFromAvailableFunds"): EventFragment;
   getEvent(
     nameOrSignatureOrTopic: "RemovedTrancheInterestRateUpdate"
   ): EventFragment;
+  getEvent(
+    nameOrSignatureOrTopic: "TrancheFixedInterestDiffAccrued"
+  ): EventFragment;
+  getEvent(nameOrSignatureOrTopic: "TrancheInterestAccrued"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "Transfer"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "UpdatedDesiredDrawAmount"): EventFragment;
   getEvent(nameOrSignatureOrTopic: "UpdatedDrawRecipient"): EventFragment;
@@ -579,17 +753,42 @@ export type ApprovalEvent = TypedEvent<
 
 export type ApprovalEventFilter = TypedEventFilter<ApprovalEvent>;
 
+export interface AssetsHeldForClaimEventObject {
+  user: string;
+  amount: BigNumber;
+}
+export type AssetsHeldForClaimEvent = TypedEvent<
+  [string, BigNumber],
+  AssetsHeldForClaimEventObject
+>;
+
+export type AssetsHeldForClaimEventFilter =
+  TypedEventFilter<AssetsHeldForClaimEvent>;
+
 export interface DepositAcceptedEventObject {
   user: string;
   tranche: string;
   amount: BigNumber;
+  shares: BigNumber;
 }
 export type DepositAcceptedEvent = TypedEvent<
-  [string, string, BigNumber],
+  [string, string, BigNumber, BigNumber],
   DepositAcceptedEventObject
 >;
 
 export type DepositAcceptedEventFilter = TypedEventFilter<DepositAcceptedEvent>;
+
+export interface FeesOwedDecreasedEventObject {
+  epoch: BigNumber;
+  feesDecreasedAmount: BigNumber;
+}
+export type FeesOwedDecreasedEvent = TypedEvent<
+  [BigNumber, BigNumber],
+  FeesOwedDecreasedEventObject
+>;
+
+export type FeesOwedDecreasedEventFilter =
+  TypedEventFilter<FeesOwedDecreasedEvent>;
 
 export interface FeesOwedIncreasedEventObject {
   epoch: BigNumber;
@@ -637,12 +836,40 @@ export type FirstLossCapitalWithdrawnEvent = TypedEvent<
 export type FirstLossCapitalWithdrawnEventFilter =
   TypedEventFilter<FirstLossCapitalWithdrawnEvent>;
 
+export interface FixedInterestDiffAppliedEventObject {
+  user: string;
+  tranche: string;
+  epoch: BigNumber;
+  trancheShares: BigNumber;
+  interestAmount: BigNumber;
+}
+export type FixedInterestDiffAppliedEvent = TypedEvent<
+  [string, string, BigNumber, BigNumber, BigNumber],
+  FixedInterestDiffAppliedEventObject
+>;
+
+export type FixedInterestDiffAppliedEventFilter =
+  TypedEventFilter<FixedInterestDiffAppliedEvent>;
+
 export interface FundsDrawnEventObject {
   amount: BigNumber;
 }
 export type FundsDrawnEvent = TypedEvent<[BigNumber], FundsDrawnEventObject>;
 
 export type FundsDrawnEventFilter = TypedEventFilter<FundsDrawnEvent>;
+
+export interface HeldAssetsClaimedEventObject {
+  user: string;
+  recipient: string;
+  amount: BigNumber;
+}
+export type HeldAssetsClaimedEvent = TypedEvent<
+  [string, string, BigNumber],
+  HeldAssetsClaimedEventObject
+>;
+
+export type HeldAssetsClaimedEventFilter =
+  TypedEventFilter<HeldAssetsClaimedEvent>;
 
 export interface ImmediateWithdrawalEventObject {
   user: string;
@@ -657,6 +884,13 @@ export type ImmediateWithdrawalEvent = TypedEvent<
 
 export type ImmediateWithdrawalEventFilter =
   TypedEventFilter<ImmediateWithdrawalEvent>;
+
+export interface InitializedEventObject {
+  version: BigNumber;
+}
+export type InitializedEvent = TypedEvent<[BigNumber], InitializedEventObject>;
+
+export type InitializedEventFilter = TypedEventFilter<InitializedEvent>;
 
 export interface InterestAppliedEventObject {
   tranche: string;
@@ -707,6 +941,17 @@ export type PaidFeesEvent = TypedEvent<[BigNumber], PaidFeesEventObject>;
 
 export type PaidFeesEventFilter = TypedEventFilter<PaidFeesEvent>;
 
+export interface PaidFeesFromAvailableFundsEventObject {
+  feesPaid: BigNumber;
+}
+export type PaidFeesFromAvailableFundsEvent = TypedEvent<
+  [BigNumber],
+  PaidFeesFromAvailableFundsEventObject
+>;
+
+export type PaidFeesFromAvailableFundsEventFilter =
+  TypedEventFilter<PaidFeesFromAvailableFundsEvent>;
+
 export interface RemovedTrancheInterestRateUpdateEventObject {
   tranche: string;
   applicableEpoch: BigNumber;
@@ -719,6 +964,37 @@ export type RemovedTrancheInterestRateUpdateEvent = TypedEvent<
 
 export type RemovedTrancheInterestRateUpdateEventFilter =
   TypedEventFilter<RemovedTrancheInterestRateUpdateEvent>;
+
+export interface TrancheFixedInterestDiffAccruedEventObject {
+  tranche: string;
+  epoch: BigNumber;
+  user: string;
+  grossInterestDiff: BigNumber;
+  feeRate: BigNumber;
+  feeAmountDiff: BigNumber;
+}
+export type TrancheFixedInterestDiffAccruedEvent = TypedEvent<
+  [string, BigNumber, string, BigNumber, BigNumber, BigNumber],
+  TrancheFixedInterestDiffAccruedEventObject
+>;
+
+export type TrancheFixedInterestDiffAccruedEventFilter =
+  TypedEventFilter<TrancheFixedInterestDiffAccruedEvent>;
+
+export interface TrancheInterestAccruedEventObject {
+  tranche: string;
+  epoch: BigNumber;
+  grossInterest: BigNumber;
+  feeRate: BigNumber;
+  feeAmount: BigNumber;
+}
+export type TrancheInterestAccruedEvent = TypedEvent<
+  [string, BigNumber, BigNumber, BigNumber, BigNumber],
+  TrancheInterestAccruedEventObject
+>;
+
+export type TrancheInterestAccruedEventFilter =
+  TypedEventFilter<TrancheInterestAccruedEvent>;
 
 export interface TransferEventObject {
   from: string;
@@ -839,7 +1115,7 @@ export interface WithdrawalAcceptedEventObject {
   user: string;
   tranche: string;
   shares: BigNumber;
-  assetAmount: BigNumber;
+  amount: BigNumber;
 }
 export type WithdrawalAcceptedEvent = TypedEvent<
   [string, string, BigNumber, BigNumber],
@@ -896,6 +1172,15 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<[BigNumber]>;
 
+    applyFixedRateInterests(
+      user: string,
+      tranche: string,
+      trancheShares: BigNumberish,
+      interestRate: BigNumberish,
+      epoch: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     applyInterests(
       epoch: BigNumberish,
       overrides?: Overrides & { from?: string }
@@ -915,6 +1200,12 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<[BigNumber] & { maximumLossAmount: BigNumber }>;
 
+    claimAssets(
+      user: string,
+      recipient: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     claimRepaidLoss(
       user: string,
       tranche: string,
@@ -922,17 +1213,30 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
+    claimableAssets(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber]>;
+
+    clearingConfiguration(
+      overrides?: CallOverrides
+    ): Promise<[ClearingConfigurationStructOutput]>;
+
+    decimals(overrides?: CallOverrides): Promise<[number]>;
+
     depositFirstLossCapital(
       amount: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
     drawFunds(
-      amount: BigNumberish,
+      drawAmount: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
     feesOwedAmount(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    firstLossCapital(overrides?: CallOverrides): Promise<[BigNumber]>;
 
     forceImmediateWithdrawal(
       tranche: string,
@@ -941,32 +1245,50 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
-    getClearingConfig(
-      overrides?: CallOverrides
-    ): Promise<
-      [ClearingConfigurationStructOutput] & {
-        clearingConfig: ClearingConfigurationStructOutput;
-      }
-    >;
+    initialize(
+      createPoolConfig: CreatePoolConfigStruct,
+      lendingPoolInfo_: LendingPoolInfoStruct,
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
 
-    getLendingPoolInfo(
-      overrides?: CallOverrides
-    ): Promise<[LendingPoolInfoStructOutput]>;
+    isLendingPoolStopped(overrides?: CallOverrides): Promise<[boolean]>;
 
     isLendingPoolTranche(
       tranche: string,
       overrides?: CallOverrides
     ): Promise<[boolean]>;
 
+    lendingPoolInfo(
+      overrides?: CallOverrides
+    ): Promise<[LendingPoolInfoStructOutput]>;
+
     lendingPoolTrancheCount(overrides?: CallOverrides): Promise<[BigNumber]>;
 
     lendingPoolTranches(overrides?: CallOverrides): Promise<[string[]]>;
 
+    name(overrides?: CallOverrides): Promise<[string]>;
+
+    nextLossId(overrides?: CallOverrides): Promise<[BigNumber]>;
+
+    payOwedFees(
+      overrides?: Overrides & { from?: string }
+    ): Promise<ContractTransaction>;
+
     pendingPool(overrides?: CallOverrides): Promise<[string]>;
+
+    performanceFeeSnapshot(
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
     poolConfiguration(
       overrides?: CallOverrides
-    ): Promise<[PoolConfigurationStructOutput]>;
+    ): Promise<
+      [PoolConfigurationStructOutput] & {
+        poolConfiguration_: PoolConfigurationStructOutput;
+      }
+    >;
 
     repayLoss(
       tranche: string,
@@ -989,6 +1311,10 @@ export interface ILendingPoolAbi extends BaseContract {
     stop(
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
+
+    symbol(overrides?: CallOverrides): Promise<[string]>;
+
+    totalClaimableAssets(overrides?: CallOverrides): Promise<[BigNumber]>;
 
     totalSupply(overrides?: CallOverrides): Promise<[BigNumber]>;
 
@@ -1068,7 +1394,10 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<ContractTransaction>;
 
-    userBalance(user: string, overrides?: CallOverrides): Promise<[BigNumber]>;
+    userBalance(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber] & { userPoolBalance: BigNumber }>;
 
     userOwedAmount(overrides?: CallOverrides): Promise<[BigNumber]>;
 
@@ -1104,6 +1433,15 @@ export interface ILendingPoolAbi extends BaseContract {
     overrides?: CallOverrides
   ): Promise<BigNumber>;
 
+  applyFixedRateInterests(
+    user: string,
+    tranche: string,
+    trancheShares: BigNumberish,
+    interestRate: BigNumberish,
+    epoch: BigNumberish,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   applyInterests(
     epoch: BigNumberish,
     overrides?: Overrides & { from?: string }
@@ -1121,6 +1459,12 @@ export interface ILendingPoolAbi extends BaseContract {
 
   calculateMaximumLossAmount(overrides?: CallOverrides): Promise<BigNumber>;
 
+  claimAssets(
+    user: string,
+    recipient: string,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   claimRepaidLoss(
     user: string,
     tranche: string,
@@ -1128,17 +1472,27 @@ export interface ILendingPoolAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
+  claimableAssets(user: string, overrides?: CallOverrides): Promise<BigNumber>;
+
+  clearingConfiguration(
+    overrides?: CallOverrides
+  ): Promise<ClearingConfigurationStructOutput>;
+
+  decimals(overrides?: CallOverrides): Promise<number>;
+
   depositFirstLossCapital(
     amount: BigNumberish,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
   drawFunds(
-    amount: BigNumberish,
+    drawAmount: BigNumberish,
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
   feesOwedAmount(overrides?: CallOverrides): Promise<BigNumber>;
+
+  firstLossCapital(overrides?: CallOverrides): Promise<BigNumber>;
 
   forceImmediateWithdrawal(
     tranche: string,
@@ -1147,24 +1501,42 @@ export interface ILendingPoolAbi extends BaseContract {
     overrides?: Overrides & { from?: string }
   ): Promise<ContractTransaction>;
 
-  getClearingConfig(
-    overrides?: CallOverrides
-  ): Promise<ClearingConfigurationStructOutput>;
+  initialize(
+    createPoolConfig: CreatePoolConfigStruct,
+    lendingPoolInfo_: LendingPoolInfoStruct,
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
 
-  getLendingPoolInfo(
-    overrides?: CallOverrides
-  ): Promise<LendingPoolInfoStructOutput>;
+  isLendingPoolStopped(overrides?: CallOverrides): Promise<boolean>;
 
   isLendingPoolTranche(
     tranche: string,
     overrides?: CallOverrides
   ): Promise<boolean>;
 
+  lendingPoolInfo(
+    overrides?: CallOverrides
+  ): Promise<LendingPoolInfoStructOutput>;
+
   lendingPoolTrancheCount(overrides?: CallOverrides): Promise<BigNumber>;
 
   lendingPoolTranches(overrides?: CallOverrides): Promise<string[]>;
 
+  name(overrides?: CallOverrides): Promise<string>;
+
+  nextLossId(overrides?: CallOverrides): Promise<BigNumber>;
+
+  payOwedFees(
+    overrides?: Overrides & { from?: string }
+  ): Promise<ContractTransaction>;
+
   pendingPool(overrides?: CallOverrides): Promise<string>;
+
+  performanceFeeSnapshot(
+    tranche: string,
+    epoch: BigNumberish,
+    overrides?: CallOverrides
+  ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
   poolConfiguration(
     overrides?: CallOverrides
@@ -1189,6 +1561,10 @@ export interface ILendingPoolAbi extends BaseContract {
   ): Promise<ContractTransaction>;
 
   stop(overrides?: Overrides & { from?: string }): Promise<ContractTransaction>;
+
+  symbol(overrides?: CallOverrides): Promise<string>;
+
+  totalClaimableAssets(overrides?: CallOverrides): Promise<BigNumber>;
 
   totalSupply(overrides?: CallOverrides): Promise<BigNumber>;
 
@@ -1301,6 +1677,15 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
+    applyFixedRateInterests(
+      user: string,
+      tranche: string,
+      trancheShares: BigNumberish,
+      interestRate: BigNumberish,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<void>;
+
     applyInterests(
       epoch: BigNumberish,
       overrides?: CallOverrides
@@ -1318,6 +1703,12 @@ export interface ILendingPoolAbi extends BaseContract {
 
     calculateMaximumLossAmount(overrides?: CallOverrides): Promise<BigNumber>;
 
+    claimAssets(
+      user: string,
+      recipient: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
     claimRepaidLoss(
       user: string,
       tranche: string,
@@ -1325,14 +1716,30 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
+    claimableAssets(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    clearingConfiguration(
+      overrides?: CallOverrides
+    ): Promise<ClearingConfigurationStructOutput>;
+
+    decimals(overrides?: CallOverrides): Promise<number>;
+
     depositFirstLossCapital(
       amount: BigNumberish,
       overrides?: CallOverrides
     ): Promise<void>;
 
-    drawFunds(amount: BigNumberish, overrides?: CallOverrides): Promise<void>;
+    drawFunds(
+      drawAmount: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<void>;
 
     feesOwedAmount(overrides?: CallOverrides): Promise<BigNumber>;
+
+    firstLossCapital(overrides?: CallOverrides): Promise<BigNumber>;
 
     forceImmediateWithdrawal(
       tranche: string,
@@ -1341,24 +1748,40 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
-    getClearingConfig(
+    initialize(
+      createPoolConfig: CreatePoolConfigStruct,
+      lendingPoolInfo_: LendingPoolInfoStruct,
       overrides?: CallOverrides
-    ): Promise<ClearingConfigurationStructOutput>;
+    ): Promise<PoolConfigurationStructOutput>;
 
-    getLendingPoolInfo(
-      overrides?: CallOverrides
-    ): Promise<LendingPoolInfoStructOutput>;
+    isLendingPoolStopped(overrides?: CallOverrides): Promise<boolean>;
 
     isLendingPoolTranche(
       tranche: string,
       overrides?: CallOverrides
     ): Promise<boolean>;
 
+    lendingPoolInfo(
+      overrides?: CallOverrides
+    ): Promise<LendingPoolInfoStructOutput>;
+
     lendingPoolTrancheCount(overrides?: CallOverrides): Promise<BigNumber>;
 
     lendingPoolTranches(overrides?: CallOverrides): Promise<string[]>;
 
+    name(overrides?: CallOverrides): Promise<string>;
+
+    nextLossId(overrides?: CallOverrides): Promise<BigNumber>;
+
+    payOwedFees(overrides?: CallOverrides): Promise<void>;
+
     pendingPool(overrides?: CallOverrides): Promise<string>;
+
+    performanceFeeSnapshot(
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<[BigNumber, boolean] & { fee: BigNumber; isSet: boolean }>;
 
     poolConfiguration(
       overrides?: CallOverrides
@@ -1383,6 +1806,10 @@ export interface ILendingPoolAbi extends BaseContract {
     ): Promise<BigNumber>;
 
     stop(overrides?: CallOverrides): Promise<void>;
+
+    symbol(overrides?: CallOverrides): Promise<string>;
+
+    totalClaimableAssets(overrides?: CallOverrides): Promise<BigNumber>;
 
     totalSupply(overrides?: CallOverrides): Promise<BigNumber>;
 
@@ -1490,16 +1917,36 @@ export interface ILendingPoolAbi extends BaseContract {
       value?: null
     ): ApprovalEventFilter;
 
-    "DepositAccepted(address,address,uint256)"(
+    "AssetsHeldForClaim(address,uint256)"(
+      user?: string | null,
+      amount?: null
+    ): AssetsHeldForClaimEventFilter;
+    AssetsHeldForClaim(
+      user?: string | null,
+      amount?: null
+    ): AssetsHeldForClaimEventFilter;
+
+    "DepositAccepted(address,address,uint256,uint256)"(
       user?: string | null,
       tranche?: string | null,
-      amount?: null
+      amount?: null,
+      shares?: null
     ): DepositAcceptedEventFilter;
     DepositAccepted(
       user?: string | null,
       tranche?: string | null,
-      amount?: null
+      amount?: null,
+      shares?: null
     ): DepositAcceptedEventFilter;
+
+    "FeesOwedDecreased(uint256,uint256)"(
+      epoch?: BigNumberish | null,
+      feesDecreasedAmount?: null
+    ): FeesOwedDecreasedEventFilter;
+    FeesOwedDecreased(
+      epoch?: BigNumberish | null,
+      feesDecreasedAmount?: null
+    ): FeesOwedDecreasedEventFilter;
 
     "FeesOwedIncreased(uint256,uint256)"(
       epoch?: BigNumberish | null,
@@ -1531,8 +1978,34 @@ export interface ILendingPoolAbi extends BaseContract {
       amountWithdrawn?: null
     ): FirstLossCapitalWithdrawnEventFilter;
 
+    "FixedInterestDiffApplied(address,address,uint256,int256,int256)"(
+      user?: string | null,
+      tranche?: string | null,
+      epoch?: BigNumberish | null,
+      trancheShares?: null,
+      interestAmount?: null
+    ): FixedInterestDiffAppliedEventFilter;
+    FixedInterestDiffApplied(
+      user?: string | null,
+      tranche?: string | null,
+      epoch?: BigNumberish | null,
+      trancheShares?: null,
+      interestAmount?: null
+    ): FixedInterestDiffAppliedEventFilter;
+
     "FundsDrawn(uint256)"(amount?: null): FundsDrawnEventFilter;
     FundsDrawn(amount?: null): FundsDrawnEventFilter;
+
+    "HeldAssetsClaimed(address,address,uint256)"(
+      user?: string | null,
+      recipient?: string | null,
+      amount?: null
+    ): HeldAssetsClaimedEventFilter;
+    HeldAssetsClaimed(
+      user?: string | null,
+      recipient?: string | null,
+      amount?: null
+    ): HeldAssetsClaimedEventFilter;
 
     "ImmediateWithdrawal(address,address,uint256,uint256)"(
       user?: string | null,
@@ -1546,6 +2019,9 @@ export interface ILendingPoolAbi extends BaseContract {
       shares?: null,
       amount?: null
     ): ImmediateWithdrawalEventFilter;
+
+    "Initialized(uint64)"(version?: null): InitializedEventFilter;
+    Initialized(version?: null): InitializedEventFilter;
 
     "InterestApplied(address,uint256,uint256)"(
       tranche?: string | null,
@@ -1576,6 +2052,13 @@ export interface ILendingPoolAbi extends BaseContract {
     "PaidFees(uint256)"(feesPaid?: null): PaidFeesEventFilter;
     PaidFees(feesPaid?: null): PaidFeesEventFilter;
 
+    "PaidFeesFromAvailableFunds(uint256)"(
+      feesPaid?: null
+    ): PaidFeesFromAvailableFundsEventFilter;
+    PaidFeesFromAvailableFunds(
+      feesPaid?: null
+    ): PaidFeesFromAvailableFundsEventFilter;
+
     "RemovedTrancheInterestRateUpdate(address,uint256,uint256)"(
       tranche?: string | null,
       applicableEpoch?: BigNumberish | null,
@@ -1586,6 +2069,38 @@ export interface ILendingPoolAbi extends BaseContract {
       applicableEpoch?: BigNumberish | null,
       arrayIndex?: null
     ): RemovedTrancheInterestRateUpdateEventFilter;
+
+    "TrancheFixedInterestDiffAccrued(address,uint256,address,int256,uint256,int256)"(
+      tranche?: string | null,
+      epoch?: BigNumberish | null,
+      user?: string | null,
+      grossInterestDiff?: null,
+      feeRate?: null,
+      feeAmountDiff?: null
+    ): TrancheFixedInterestDiffAccruedEventFilter;
+    TrancheFixedInterestDiffAccrued(
+      tranche?: string | null,
+      epoch?: BigNumberish | null,
+      user?: string | null,
+      grossInterestDiff?: null,
+      feeRate?: null,
+      feeAmountDiff?: null
+    ): TrancheFixedInterestDiffAccruedEventFilter;
+
+    "TrancheInterestAccrued(address,uint256,uint256,uint256,uint256)"(
+      tranche?: string | null,
+      epoch?: BigNumberish | null,
+      grossInterest?: null,
+      feeRate?: null,
+      feeAmount?: null
+    ): TrancheInterestAccruedEventFilter;
+    TrancheInterestAccrued(
+      tranche?: string | null,
+      epoch?: BigNumberish | null,
+      grossInterest?: null,
+      feeRate?: null,
+      feeAmount?: null
+    ): TrancheInterestAccruedEventFilter;
 
     "Transfer(address,address,uint256)"(
       from?: string | null,
@@ -1673,13 +2188,13 @@ export interface ILendingPoolAbi extends BaseContract {
       user?: string | null,
       tranche?: string | null,
       shares?: null,
-      assetAmount?: null
+      amount?: null
     ): WithdrawalAcceptedEventFilter;
     WithdrawalAccepted(
       user?: string | null,
       tranche?: string | null,
       shares?: null,
-      assetAmount?: null
+      amount?: null
     ): WithdrawalAcceptedEventFilter;
   };
 
@@ -1704,6 +2219,15 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
+    applyFixedRateInterests(
+      user: string,
+      tranche: string,
+      trancheShares: BigNumberish,
+      interestRate: BigNumberish,
+      epoch: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     applyInterests(
       epoch: BigNumberish,
       overrides?: Overrides & { from?: string }
@@ -1721,6 +2245,12 @@ export interface ILendingPoolAbi extends BaseContract {
 
     calculateMaximumLossAmount(overrides?: CallOverrides): Promise<BigNumber>;
 
+    claimAssets(
+      user: string,
+      recipient: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
+
     claimRepaidLoss(
       user: string,
       tranche: string,
@@ -1728,17 +2258,28 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
+    claimableAssets(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
+
+    clearingConfiguration(overrides?: CallOverrides): Promise<BigNumber>;
+
+    decimals(overrides?: CallOverrides): Promise<BigNumber>;
+
     depositFirstLossCapital(
       amount: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
     drawFunds(
-      amount: BigNumberish,
+      drawAmount: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
     feesOwedAmount(overrides?: CallOverrides): Promise<BigNumber>;
+
+    firstLossCapital(overrides?: CallOverrides): Promise<BigNumber>;
 
     forceImmediateWithdrawal(
       tranche: string,
@@ -1747,20 +2288,38 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<BigNumber>;
 
-    getClearingConfig(overrides?: CallOverrides): Promise<BigNumber>;
+    initialize(
+      createPoolConfig: CreatePoolConfigStruct,
+      lendingPoolInfo_: LendingPoolInfoStruct,
+      overrides?: Overrides & { from?: string }
+    ): Promise<BigNumber>;
 
-    getLendingPoolInfo(overrides?: CallOverrides): Promise<BigNumber>;
+    isLendingPoolStopped(overrides?: CallOverrides): Promise<BigNumber>;
 
     isLendingPoolTranche(
       tranche: string,
       overrides?: CallOverrides
     ): Promise<BigNumber>;
 
+    lendingPoolInfo(overrides?: CallOverrides): Promise<BigNumber>;
+
     lendingPoolTrancheCount(overrides?: CallOverrides): Promise<BigNumber>;
 
     lendingPoolTranches(overrides?: CallOverrides): Promise<BigNumber>;
 
+    name(overrides?: CallOverrides): Promise<BigNumber>;
+
+    nextLossId(overrides?: CallOverrides): Promise<BigNumber>;
+
+    payOwedFees(overrides?: Overrides & { from?: string }): Promise<BigNumber>;
+
     pendingPool(overrides?: CallOverrides): Promise<BigNumber>;
+
+    performanceFeeSnapshot(
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<BigNumber>;
 
     poolConfiguration(overrides?: CallOverrides): Promise<BigNumber>;
 
@@ -1783,6 +2342,10 @@ export interface ILendingPoolAbi extends BaseContract {
     ): Promise<BigNumber>;
 
     stop(overrides?: Overrides & { from?: string }): Promise<BigNumber>;
+
+    symbol(overrides?: CallOverrides): Promise<BigNumber>;
+
+    totalClaimableAssets(overrides?: CallOverrides): Promise<BigNumber>;
 
     totalSupply(overrides?: CallOverrides): Promise<BigNumber>;
 
@@ -1894,6 +2457,15 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    applyFixedRateInterests(
+      user: string,
+      tranche: string,
+      trancheShares: BigNumberish,
+      interestRate: BigNumberish,
+      epoch: BigNumberish,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     applyInterests(
       epoch: BigNumberish,
       overrides?: Overrides & { from?: string }
@@ -1916,6 +2488,12 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    claimAssets(
+      user: string,
+      recipient: string,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     claimRepaidLoss(
       user: string,
       tranche: string,
@@ -1923,17 +2501,30 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
+    claimableAssets(
+      user: string,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    clearingConfiguration(
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
+
+    decimals(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
     depositFirstLossCapital(
       amount: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
     drawFunds(
-      amount: BigNumberish,
+      drawAmount: BigNumberish,
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
     feesOwedAmount(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    firstLossCapital(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
     forceImmediateWithdrawal(
       tranche: string,
@@ -1942,9 +2533,13 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: Overrides & { from?: string }
     ): Promise<PopulatedTransaction>;
 
-    getClearingConfig(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+    initialize(
+      createPoolConfig: CreatePoolConfigStruct,
+      lendingPoolInfo_: LendingPoolInfoStruct,
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
 
-    getLendingPoolInfo(
+    isLendingPoolStopped(
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
@@ -1952,6 +2547,8 @@ export interface ILendingPoolAbi extends BaseContract {
       tranche: string,
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
+
+    lendingPoolInfo(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
     lendingPoolTrancheCount(
       overrides?: CallOverrides
@@ -1961,7 +2558,21 @@ export interface ILendingPoolAbi extends BaseContract {
       overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
+    name(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    nextLossId(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    payOwedFees(
+      overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
     pendingPool(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    performanceFeeSnapshot(
+      tranche: string,
+      epoch: BigNumberish,
+      overrides?: CallOverrides
+    ): Promise<PopulatedTransaction>;
 
     poolConfiguration(overrides?: CallOverrides): Promise<PopulatedTransaction>;
 
@@ -1985,6 +2596,12 @@ export interface ILendingPoolAbi extends BaseContract {
 
     stop(
       overrides?: Overrides & { from?: string }
+    ): Promise<PopulatedTransaction>;
+
+    symbol(overrides?: CallOverrides): Promise<PopulatedTransaction>;
+
+    totalClaimableAssets(
+      overrides?: CallOverrides
     ): Promise<PopulatedTransaction>;
 
     totalSupply(overrides?: CallOverrides): Promise<PopulatedTransaction>;

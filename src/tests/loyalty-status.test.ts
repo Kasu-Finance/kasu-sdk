@@ -14,6 +14,7 @@ import { utils } from 'ethers';
 import {
     IKSULockingAbi__factory,
     IUserManagerAbi__factory,
+    KSULockBonusAbi__factory,
 } from '../contracts';
 import { CHAIN_CONFIGS } from '../facade/chain-configs';
 import { Kasu } from '../facade/kasu';
@@ -89,6 +90,21 @@ const LENDERS_LOGGED = 5;
             `${String(users.length)} lenders checked, ${String(withLocks)} with locked KASU`,
         );
     }, 300_000);
+
+    it('base: the configured KSUToken is the token locking and the lock bonus use', async () => {
+        const kasu = Kasu.create({ chain: 'base' });
+        const contracts = CHAIN_CONFIGS.base.contracts;
+        const locking = IKSULockingAbi__factory.connect(
+            contracts.IKSULocking,
+            kasu.provider,
+        );
+        const bonus = KSULockBonusAbi__factory.connect(
+            contracts.IKSULockBonus,
+            kasu.provider,
+        );
+        expect(await locking.ksuToken()).toBe(contracts.KSUToken);
+        expect(await bonus.ksuToken()).toBe(contracts.KSUToken);
+    });
 
     it.each(['xdc', 'xdc-usdc'] as const)('%s: not supported', async (chain) => {
         await expect(
