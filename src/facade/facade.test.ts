@@ -46,6 +46,14 @@ describe('CHAIN_CONFIGS', () => {
         expect(base.contracts.KasuNFTs).toBeDefined();
     });
 
+    it('live chains read their subgraph through the stable prod tag, never a version', () => {
+        for (const chain of ['base', 'xdc', 'xdc-usdc'] as const) {
+            expect(CHAIN_CONFIGS[chain].subgraphUrl).toMatch(
+                /^https:\/\/api\.goldsky\.com\/api\/public\/project_cmgzlpxm300765np2a19421om\/subgraphs\/kasu-[a-z-]+\/prod\/gn$/,
+            );
+        }
+    });
+
     it('xdc should be a lite deployment without KSU token', () => {
         const xdc = CHAIN_CONFIGS.xdc;
         expect(xdc.chainId).toBe(50);

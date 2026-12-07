@@ -141,10 +141,18 @@ src/
 
 | Chain key  | Network            | Chain ID | Type | Stable asset | Status                                     | Subgraph               |
 | ---------- | ------------------ | -------- | ---- | ------------ | ------------------------------------------ | ---------------------- |
-| `base`     | Base Mainnet       | 8453     | Full | USDC         | Production                                 | `kasu-base/v1.0.13`    |
-| `xdc`      | XDC Mainnet (AUDD) | 50       | Lite | AUDD         | Production                                 | `kasu-xdc/v1.0.0`      |
-| `xdc-usdc` | XDC Mainnet (USDC) | 50       | Lite | USDC         | Production (separate stack, same chain id) | `kasu-xdc-usdc/v1.0.0` |
+| `base`     | Base Mainnet       | 8453     | Full | USDC         | Production                                 | `kasu-base/prod`       |
+| `xdc`      | XDC Mainnet (AUDD) | 50       | Lite | AUDD         | Production                                 | `kasu-xdc/prod`        |
+| `xdc-usdc` | XDC Mainnet (USDC) | 50       | Lite | USDC         | Production (separate stack, same chain id) | `kasu-xdc-usdc/prod`   |
 | `plume`    | Plume Mainnet      | 98866    | Lite | pUSD         | Retired — drained; frozen history only     | legacy Goldsky project |
+
+The live subgraph URLs are STABLE Goldsky tags (`…/subgraphs/<name>/prod/gn`),
+never a version: the tag is moved to a new subgraph version once it has
+synced, so a subgraph upgrade needs no SDK release. Which version is behind
+each tag is recorded in the kasu-subgraph repository. Because the tag can
+serve an older schema than the newest one, nothing an existing flow needs may
+come from an entity a newer version added (held payouts are read on-chain for
+this reason). Plume (retired) keeps its legacy-project URL.
 
 One deployment lends in exactly ONE stable token. A different stable token is a
 separate full deployment (the XDC AUDD / XDC USDC pattern), never a second vault

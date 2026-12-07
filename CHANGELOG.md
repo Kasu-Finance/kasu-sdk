@@ -73,6 +73,19 @@ The kasu-contracts 2026-11 upgrade (live on Base, XDC AUDD and XDC USDC).
   `IUserManager.userLendingPools` is now typed `view` (it is), not a
   transaction.
 
+### Subgraph URLs are stable tags
+
+- `CHAIN_CONFIGS.{base,xdc,'xdc-usdc'}.subgraphUrl` now point at the Goldsky
+  `prod` tag of each subgraph (`…/subgraphs/kasu-base/prod/gn`,
+  `…/kasu-xdc/prod/gn`, `…/kasu-xdc-usdc/prod/gn`) instead of a version
+  (`v1.0.13`, `v1.0.0`, `v1.0.0`). The tag is moved to each new version once
+  it has synced, so a subgraph upgrade needs no SDK release; the version
+  behind each tag is recorded in kasu-subgraph. Every SDK query was validated
+  against the generated API schema of both the versions serving today and the
+  2026-11 versions (`kasu-base/v1.0.14`, `kasu-xdc/v1.0.1`,
+  `kasu-xdc-usdc/v1.0.1`); the SDK reads none of their new entities. Plume
+  keeps its legacy URL.
+
 ### Not changed (known)
 
 - `getPerformanceFee` / `getPerformanceFeePercent` still read the subgraph's

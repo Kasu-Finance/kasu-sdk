@@ -89,10 +89,14 @@ separate deployment, not a second vault.
 
 | Chain key  | Network            | Chain ID | Type | Stable asset | Subgraph               | Status                        |
 | ---------- | ------------------ | -------- | ---- | ------------ | ---------------------- | ----------------------------- |
-| `base`     | Base Mainnet       | 8453     | Full | USDC         | `kasu-base/v1.0.13`    | Production                    |
-| `xdc`      | XDC Mainnet        | 50       | Lite | AUDD         | `kasu-xdc/v1.0.0`      | Production                    |
-| `xdc-usdc` | XDC Mainnet (USDC) | 50       | Lite | USDC         | `kasu-xdc-usdc/v1.0.0` | Production, separate stack    |
+| `base`     | Base Mainnet       | 8453     | Full | USDC         | `kasu-base/prod`       | Production                    |
+| `xdc`      | XDC Mainnet        | 50       | Lite | AUDD         | `kasu-xdc/prod`        | Production                    |
+| `xdc-usdc` | XDC Mainnet (USDC) | 50       | Lite | USDC         | `kasu-xdc-usdc/prod`   | Production, separate stack    |
 | `plume`    | Plume Mainnet      | 98866    | Lite | pUSD         | legacy project         | Retired — frozen history only |
+
+The subgraph column is a stable Goldsky tag (`…/subgraphs/<name>/prod/gn`), moved to each new subgraph
+version once it has synced, so a subgraph upgrade needs no SDK release; the version behind each tag is
+recorded in the kasu-subgraph repository.
 
 Full deployments have the KSU token, locking and loyalty rewards; Lite
 deployments have lending only. `plume` is wound down: it has no default RPC, so
