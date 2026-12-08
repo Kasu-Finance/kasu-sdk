@@ -1,8 +1,8 @@
 import { gql } from 'graphql-request';
 
 import {
+    checkPerformanceFeeSchedule,
     GlobalPerformanceFeeCheckpoint,
-    isScheduleCurrentFor,
     PerformanceFeeSchedule,
     ScopedPerformanceFeeCheckpoint,
     unknownPerformanceFeeSchedule,
@@ -89,15 +89,20 @@ export const performanceFeeScheduleQuery = gql`
     }
 `;
 
-/** Every following page of one scope, after the last id read. */
+/**
+ * Every following page of one scope, after the last id read, PINNED to the
+ * first page's block (`_meta.block.number`), so the pages describe one state.
+ */
 export const performanceFeeCheckpointsPageQuery = gql`
     query getPerformanceFeeCheckpointsPage(
         $first: Int!
         $scope: PerformanceFeeScope!
         $after: String!
+        $block: Int!
     ) {
         performanceFeeCheckpoints(
             first: $first
+            block: { number: $block }
             where: { scope: $scope, id_gt: $after }
             orderBy: id
             orderDirection: asc
@@ -125,10 +130,16 @@ async function readRest(
     request: PerformanceFeeGraphRequest,
     scope: Scope,
     rows: CheckpointRow[],
+    block: number | undefined,
 ): Promise<CheckpointRow[]> {
     const all = [...rows];
     let page = rows;
     while (page.length >= PERFORMANCE_FEE_PAGE_SIZE) {
+        if (block === undefined) {
+            throw new Error(
+                'performance fee schedule: more than one page and no _meta block to pin the pages to',
+            );
+        }
         const after = page[page.length - 1].id;
         const result = await request<{
             performanceFeeCheckpoints: CheckpointRow[];
@@ -136,6 +147,7 @@ async function readRest(
             first: PERFORMANCE_FEE_PAGE_SIZE,
             scope,
             after,
+            block,
         });
         page = result.performanceFeeCheckpoints;
         all.push(...page);
@@ -177,22 +189,45 @@ function global(row: CheckpointRow): GlobalPerformanceFeeCheckpoint {
     return { startEpoch: epochOf(row), feePercent: feeOf(row.fee) };
 }
 
+/** What the schedule read needs besides the subgraph. */
+export interface PerformanceFeeReadOptions {
+    /**
+     * Unix SECONDS of a block, from the chain (`provider.getBlock`): used
+     * only when the subgraph reports `_meta.block.timestamp` as `null`.
+     * Without it, such a schedule has no `asOfTimestamp`.
+     */
+    blockTimestamp?: (blockNumber: number) => Promise<number>;
+}
+
 /**
- * The deployment's whole fee schedule. Rejects when a request fails —
- * there is no fallback to the old global `performanceFee` field, which can
- * be a fee not charged yet and ignores overrides.
+ * The deployment's whole fee schedule, UNCHECKED (no epoch tag): resolve
+ * from it directly, or check it with `checkPerformanceFeeSchedule`. Rejects
+ * when a request fails — there is no fallback to the old global
+ * `performanceFee`, which can be a fee not charged yet and ignores
+ * overrides — and when the subgraph's `_meta` timestamp is `null` and the
+ * block's time cannot be read from the chain.
  */
 export async function fetchPerformanceFeeSchedule(
     request: PerformanceFeeGraphRequest,
+    options: PerformanceFeeReadOptions = {},
 ): Promise<PerformanceFeeSchedule> {
     const first = await request<FirstPageResult>(performanceFeeScheduleQuery, {
         first: PERFORMANCE_FEE_PAGE_SIZE,
     });
-    const [globalRows, poolRows, trancheRows] = await Promise.all([
-        readRest(request, 'Global', first.global),
-        readRest(request, 'Pool', first.pool),
-        readRest(request, 'Tranche', first.tranche),
-    ]);
+    const asOfBlock = safeInteger(first._meta?.block?.number);
+    let asOfTimestamp = safeInteger(first._meta?.block?.timestamp);
+    const [globalRows, poolRows, trancheRows, chainTimestamp] =
+        await Promise.all([
+            readRest(request, 'Global', first.global, asOfBlock),
+            readRest(request, 'Pool', first.pool, asOfBlock),
+            readRest(request, 'Tranche', first.tranche, asOfBlock),
+            asOfTimestamp === undefined &&
+            asOfBlock !== undefined &&
+            options.blockTimestamp
+                ? options.blockTimestamp(asOfBlock)
+                : Promise.resolve(undefined),
+        ]);
+    if (asOfTimestamp === undefined) asOfTimestamp = safeInteger(chainTimestamp);
     const base = first.systemVariables;
     const schedule: PerformanceFeeSchedule = {
         baseFeePercent: base ? feeOf(base.basePerformanceFee) : NaN,
@@ -201,8 +236,6 @@ export async function fetchPerformanceFeeSchedule(
         pool: poolRows.map(scoped),
         tranche: trancheRows.map(scoped),
     };
-    const asOfBlock = safeInteger(first._meta?.block?.number);
-    const asOfTimestamp = safeInteger(first._meta?.block?.timestamp);
     if (asOfBlock !== undefined) schedule.asOfBlock = asOfBlock;
     if (asOfTimestamp !== undefined) schedule.asOfTimestamp = asOfTimestamp;
     return schedule;
@@ -215,35 +248,62 @@ function safeInteger(raw: unknown): number | undefined {
 }
 
 /**
- * The schedule to resolve the CURRENT epoch's fees with, for a read that
- * carries the fee only as a field. NEVER rejects: when the schedule or the
- * epoch start cannot be read, or the subgraph has not indexed up to the
- * start of the current epoch (`isScheduleCurrentFor`), it is the unknown
- * schedule — every fee `NaN`, never the old global fee — and the rest of
- * the read goes on.
- *
- * @param epochStartTimestamp reads `SystemVariables.epochStartTimestamp`
- *   of the current epoch (unix seconds); it runs alongside the schedule.
+ * The schedule CHECKED for `currentEpoch` (`checkPerformanceFeeSchedule`):
+ * tagged `checkedForEpoch`, the next-epoch fees marked stale when older than
+ * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, and unknown (`stale`) when the
+ * subgraph has not indexed up to the epoch start. Rejects when a read fails.
  */
-export async function fetchCurrentPerformanceFeeSchedule(
+export async function fetchCheckedPerformanceFeeSchedule(
     request: PerformanceFeeGraphRequest,
-    epochStartTimestamp: () => Promise<number>,
+    currentEpoch: number,
+    reads: PerformanceFeeReadOptions & {
+        /** `SystemVariables.epochStartTimestamp(currentEpoch)`, unix seconds. */
+        epochStartTimestamp: () => Promise<number>;
+        /** The clock, unix SECONDS. */
+        nowSeconds: () => number;
+    },
 ): Promise<PerformanceFeeSchedule> {
-    try {
-        const [schedule, epochStart] = await Promise.all([
-            fetchPerformanceFeeSchedule(request),
-            epochStartTimestamp(),
-        ]);
-        if (isScheduleCurrentFor(schedule, epochStart)) return schedule;
+    const [schedule, epochStart] = await Promise.all([
+        fetchPerformanceFeeSchedule(request, reads),
+        reads.epochStartTimestamp(),
+    ]);
+    const checked = checkPerformanceFeeSchedule(
+        schedule,
+        currentEpoch,
+        epochStart,
+        reads.nowSeconds(),
+    );
+    if (checked.unknownReason === 'stale') {
         console.warn(
             'performance fee schedule is behind the current epoch; fees are unknown',
             { asOfTimestamp: schedule.asOfTimestamp, epochStart },
+        );
+    }
+    return checked;
+}
+
+/**
+ * `fetchCheckedPerformanceFeeSchedule` for a read that carries the fee only
+ * as a field: NEVER rejects. A failed read gives the unknown schedule
+ * (`unreadable`, tagged with the epoch) — every fee `NaN`, never the old
+ * global fee — with one warning, and the rest of the read goes on.
+ */
+export async function fetchCurrentPerformanceFeeSchedule(
+    request: PerformanceFeeGraphRequest,
+    currentEpoch: number,
+    reads: Parameters<typeof fetchCheckedPerformanceFeeSchedule>[2],
+): Promise<PerformanceFeeSchedule> {
+    try {
+        return await fetchCheckedPerformanceFeeSchedule(
+            request,
+            currentEpoch,
+            reads,
         );
     } catch (error) {
         console.warn(
             'performance fee schedule could not be read; fees are unknown',
             error,
         );
+        return unknownPerformanceFeeSchedule('unreadable', currentEpoch);
     }
-    return unknownPerformanceFeeSchedule();
 }

@@ -17,6 +17,7 @@ import {
 } from '../../contracts';
 import {
     PerformanceFeeSchedule,
+    performanceFeeScheduleForEpoch,
     resolvePerformanceFee,
 } from '../../domain/performance-fee';
 import {
@@ -279,7 +280,9 @@ export class Portfolio {
      * Each tranche's interest is charged with THAT tranche's performance fee
      * in `epochId` (tranche override, else pool override, else global),
      * resolved from `performanceFeeSchedule`
-     * (`DataService.getPerformanceFeeSchedule()`). `systemVariables` supplies
+     * (it must come from `DataService.getCurrentPerformanceFeeSchedule(epochId)`:
+     * a schedule not checked for `epochId` — untagged or for another epoch —
+     * is treated as unknown, so the result is `NaN`). `systemVariables` supplies
      * only `ecosystemFeeRate`; its global `performanceFee` is no longer read.
      * `NaN` when a tranche that earns interest has an unknown fee.
      *
@@ -306,6 +309,10 @@ export class Portfolio {
             epochId,
         } = params;
         const epoch = epochNumberOf(epochId);
+        const fees = performanceFeeScheduleForEpoch(
+            performanceFeeSchedule,
+            epoch,
+        );
 
         const totalRKsuAmount = parseFloat(
             lockingSummary.lockingSummaries[0]?.totalRKsuAmount ?? '0',
@@ -346,7 +353,7 @@ export class Portfolio {
             if (grossInterest === 0) continue;
 
             const feePercent = resolvePerformanceFee(
-                performanceFeeSchedule,
+                fees,
                 tranche.lendingPool.id,
                 tranche.id,
                 epoch,
@@ -449,17 +456,18 @@ export class Portfolio {
     }
 
     /**
-     * @param feeSchedule optional: the schedule already read for
-     *   `currentEpoch` with `DataService.getCurrentPerformanceFeeSchedule`
-     *   (so `getPositions` reads it once). Read here otherwise. When it is
-     *   unknown (unreadable or stale), `weekly.protocolFeesEarned` is `'NaN'`
-     *   and the rest of the summary is returned.
+     * @param feeSchedule optional: the schedule (or its pending read) from
+     *   `DataService.getCurrentPerformanceFeeSchedule(currentEpoch)` (so
+     *   `getPositions` reads it once); read here otherwise. One not checked
+     *   for `currentEpoch` is unknown. When it is unknown (unreadable, stale
+     *   or unchecked), `weekly.protocolFeesEarned` is `'NaN'` and the rest of
+     *   the summary is returned.
      */
     async getPortfolioSummary(
         userAddress: string,
         portfolioLendingPools: PortfolioLendingPool[],
         currentEpoch: string,
-        feeSchedule?: PerformanceFeeSchedule,
+        feeSchedule?: PerformanceFeeSchedule | Promise<PerformanceFeeSchedule>,
     ): Promise<PortfolioSummary> {
         const epochId = currentEpoch.toString();
         const [

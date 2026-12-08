@@ -1,6 +1,6 @@
 import { BigNumber, providers } from 'ethers';
 
-import { PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS } from '../../domain/performance-fee';
+import { PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS } from '../../domain/performance-fee';
 import { CHAIN_CONFIGS } from '../../facade/chain-configs';
 import { StrategiesFacade } from '../../facade/strategies';
 import { SdkConfig } from '../../sdk-config';
@@ -28,6 +28,8 @@ const START_120 = 1_800_000_000;
 const epochStart = (epoch: number): number => START_120 + (epoch - 120) * WEEK;
 /** Default `_meta`: well inside epoch 121, so 120 and 121 are both current. */
 const META_DEFAULT = { number: 5000, timestamp: epochStart(121) + 3 * 86_400 };
+/** The injected clock: one minute after the subgraph's block. */
+const NOW = META_DEFAULT.timestamp + 60;
 
 interface Row {
     id: string;
@@ -166,12 +168,13 @@ describe('fetchPerformanceFeeSchedule', () => {
         expect(request).toHaveBeenCalledTimes(4);
         const pages = request.mock.calls
             .filter(([document]) => document === performanceFeeCheckpointsPageQuery)
-            .map(([, variables]) => [variables.scope, variables.after]);
+            .map(([, variables]) => [variables.scope, variables.after, variables.block]);
         expect(pages).toEqual(
             expect.arrayContaining([
-                ['Pool', pools[PERFORMANCE_FEE_PAGE_SIZE - 1].id],
-                ['Pool', pools[PERFORMANCE_FEE_PAGE_SIZE * 2 - 1].id],
-                ['Tranche', tranches[PERFORMANCE_FEE_PAGE_SIZE - 1].id],
+                // Every page pinned to the first page's block.
+                ['Pool', pools[PERFORMANCE_FEE_PAGE_SIZE - 1].id, META_DEFAULT.number],
+                ['Pool', pools[PERFORMANCE_FEE_PAGE_SIZE * 2 - 1].id, META_DEFAULT.number],
+                ['Tranche', tranches[PERFORMANCE_FEE_PAGE_SIZE - 1].id, META_DEFAULT.number],
             ]),
         );
     });
@@ -209,49 +212,81 @@ describe('fetchCurrentPerformanceFeeSchedule — never rejects; unknown when unr
     beforeEach(quiet);
     afterEach(() => jest.restoreAllMocks());
 
-    const at = (timestamp: number): Request =>
+    const at = (timestamp: number | null): Request =>
         graphOf(() =>
             firstPage({
-                meta: { block: { number: 1, timestamp } },
+                meta: { block: { number: 77, timestamp } },
                 tranche: [row('TRANCHE', JUNIOR, 100, '20')],
             }),
         );
     const start = epochStart(120);
     const read = (
         request: Request | jest.Mock,
-        epochStartSeconds = start,
+        options: {
+            epochStart?: () => Promise<number>;
+            now?: number;
+            blockTimestamp?: (n: number) => Promise<number>;
+        } = {},
     ): ReturnType<typeof fetchCurrentPerformanceFeeSchedule> =>
-        fetchCurrentPerformanceFeeSchedule(asRequest(request), () =>
-            Promise.resolve(epochStartSeconds),
-        );
+        fetchCurrentPerformanceFeeSchedule(asRequest(request), 120, {
+            epochStartTimestamp:
+                options.epochStart ?? ((): Promise<number> => Promise.resolve(start)),
+            nowSeconds: (): number => options.now ?? start + 60,
+            blockTimestamp: options.blockTimestamp,
+        });
 
-    it('indexed past the epoch start → the schedule', async () => {
-        const schedule = await read(at(start + 10));
-        expect(schedule.baseFeeKnown).toBe(true);
+    it('indexed exactly up to the epoch start → the schedule, tagged for the epoch', async () => {
+        const schedule = await read(at(start));
+        expect(schedule.unknownReason).toBeUndefined();
+        expect(schedule.checkedForEpoch).toBe(120);
+        expect(schedule.nextEpochFeeFresh).toBe(true);
         expect(schedule.tranche).toHaveLength(1);
     });
 
-    it('a failed schedule read → unknown', async () => {
-        const schedule = await read(jest.fn(() => Promise.reject(new Error('down'))));
-        expect(schedule.baseFeeKnown).toBe(false);
+    it('1 s before the epoch start → unknown (stale), tagged for the epoch', async () => {
+        const schedule = await read(at(start - 1));
+        expect(schedule.unknownReason).toBe('stale');
+        expect(schedule.checkedForEpoch).toBe(120);
         expect(schedule.tranche).toEqual([]);
     });
 
-    it('a failed epoch-start read → unknown', async () => {
-        const schedule = await fetchCurrentPerformanceFeeSchedule(
-            asRequest(at(start + 10)),
-            () => Promise.reject(new Error('rpc down')),
-        );
-        expect(schedule.baseFeeKnown).toBe(false);
+    it('older than the next-epoch limit → next-epoch fees marked stale, current kept', async () => {
+        const schedule = await read(at(start), {
+            now: start + PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS + 1,
+        });
+        expect(schedule.unknownReason).toBeUndefined();
+        expect(schedule.nextEpochFeeFresh).toBe(false);
     });
 
-    it('behind the epoch start by more than the grace → unknown; a missing _meta → unknown', async () => {
-        const stale = await read(at(start - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS - 1));
-        expect(stale.baseFeeKnown).toBe(false);
-        const inside = await read(at(start - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS));
-        expect(inside.baseFeeKnown).toBe(true);
+    it('a failed schedule read or epoch-start read → unknown (unreadable)', async () => {
+        const failed = await read(jest.fn(() => Promise.reject(new Error('down'))));
+        expect(failed.unknownReason).toBe('unreadable');
+        expect(failed.checkedForEpoch).toBe(120);
+        const noStart = await read(at(start + 10), {
+            epochStart: () => Promise.reject(new Error('rpc down')),
+        });
+        expect(noStart.unknownReason).toBe('unreadable');
+    });
+
+    it('_meta timestamp null → the block time from the chain', async () => {
+        const blockTimestamp = jest.fn(() => Promise.resolve(start + 5));
+        const schedule = await read(at(null), { blockTimestamp });
+        expect(blockTimestamp).toHaveBeenCalledWith(77);
+        expect(schedule.asOfTimestamp).toBe(start + 5);
+        expect(schedule.unknownReason).toBeUndefined();
+    });
+
+    it('_meta timestamp null and the chain read fails → unknown (unreadable)', async () => {
+        const schedule = await read(at(null), {
+            blockTimestamp: () => Promise.reject(new Error('rpc down')),
+        });
+        expect(schedule.unknownReason).toBe('unreadable');
+    });
+
+    it('_meta timestamp null and no chain reader, or no _meta at all → unknown (stale)', async () => {
+        expect((await read(at(null))).unknownReason).toBe('stale');
         const noMeta = await read(graphOf(() => firstPage({ meta: null })));
-        expect(noMeta.baseFeeKnown).toBe(false);
+        expect(noMeta.unknownReason).toBe('stale');
     });
 });
 
@@ -305,6 +340,13 @@ const SCHEDULE_PENDING = firstPage({
     tranche: [row('TRANCHE', JUNIOR, 121, '20'), row('TRANCHE', SENIOR, 121, '15')],
 });
 
+const epochStartReads = jest.fn((epoch: number): Promise<BigNumber> =>
+    Promise.resolve(BigNumber.from(epochStart(Number(epoch)))),
+);
+const blockReads = jest.fn((blockNumber: number) =>
+    Promise.resolve({ number: blockNumber, timestamp: META_DEFAULT.timestamp }),
+);
+
 function service(answer: (document: string) => unknown): {
     data: DataService;
     request: Request;
@@ -321,13 +363,14 @@ function service(answer: (document: string) => unknown): {
     const internals = data as unknown as {
         _graph: unknown;
         _systemVariablesAbi: unknown;
+        _provider: unknown;
+        _nowMs: unknown;
         getOffChainTvl: unknown;
     };
     internals._graph = { request };
-    internals._systemVariablesAbi = {
-        epochStartTimestamp: (epoch: number): Promise<BigNumber> =>
-            Promise.resolve(BigNumber.from(epochStart(Number(epoch)))),
-    };
+    internals._systemVariablesAbi = { epochStartTimestamp: epochStartReads };
+    internals._provider = { getBlock: blockReads };
+    internals._nowMs = (): number => NOW * 1000;
     internals.getOffChainTvl = (): Promise<Map<string, string>> =>
         Promise.resolve(new Map());
     return { data, request };
@@ -406,12 +449,12 @@ describe('DataService — tranche performance fees', () => {
         }
     });
 
-    it('getPoolOverview: a STALE subgraph (behind the epoch start beyond the grace) makes every fee NaN', async () => {
+    it('getPoolOverview: a STALE subgraph (1 s behind the epoch start) makes every fee NaN', async () => {
         const stale = firstPage({
             meta: {
                 block: {
                     number: 1,
-                    timestamp: epochStart(120) - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS - 1,
+                    timestamp: epochStart(120) - 1,
                 },
             },
         });
@@ -429,6 +472,61 @@ describe('DataService — tranche performance fees', () => {
         expect(
             request.mock.calls.filter(([d]) => d === performanceFeeScheduleQuery),
         ).toHaveLength(0);
+    });
+
+    it('getPoolOverview: a schedule checked for epoch E, passed for E + 1 → every fee NaN', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        const forE = await data.getCurrentPerformanceFeeSchedule('120');
+        const [pool] = await data.getPoolOverview('121', undefined, forE);
+        for (const t of pool.tranches) {
+            expect(t.performanceFeePercent).toBeNaN();
+            expect(t.nextEpochPerformanceFeePercent).toBeNaN();
+        }
+    });
+
+    it('getPoolOverview: a raw (untagged) getPerformanceFeeSchedule() result → every fee NaN', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        const raw = await data.getPerformanceFeeSchedule();
+        const [pool] = await data.getPoolOverview('120', undefined, raw);
+        for (const t of pool.tranches) expect(t.performanceFeePercent).toBeNaN();
+    });
+
+    it('getPoolOverview: an old schedule keeps the current fee and makes the next one NaN', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        (data as unknown as { _nowMs: unknown })._nowMs = (): number =>
+            (META_DEFAULT.timestamp + PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS + 1) * 1000;
+        const [pool] = await data.getPoolOverview('120');
+        expect(pool.tranches[0].performanceFeePercent).toBe(10);
+        expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBeNaN();
+    });
+
+    it('getPoolOverview: _meta timestamp null → the block time from the provider; its failure → NaN', async () => {
+        const nullTimestamp = firstPage({
+            meta: { block: { number: 4242, timestamp: null } },
+            tranche: [row('TRANCHE', JUNIOR, 100, '20')],
+        });
+        const { data } = service(overviewAnswer(nullTimestamp));
+        blockReads.mockClear();
+        const [pool] = await data.getPoolOverview('120');
+        expect(blockReads).toHaveBeenCalledWith(4242);
+        expect(pool.tranches[0].performanceFeePercent).toBe(20);
+
+        blockReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
+        const [again] = await data.getPoolOverview('120');
+        expect(again.tranches[0].performanceFeePercent).toBeNaN();
+    });
+
+    it('the epoch start is read once per epoch per instance, and a failed read is retried', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        epochStartReads.mockClear();
+        epochStartReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
+        const [first] = await data.getPoolOverview('120');
+        expect(first.tranches[0].performanceFeePercent).toBeNaN();
+        await data.getPoolOverview('120');
+        await data.getPoolOverview('120');
+        await data.getPoolTranches('120').catch(() => undefined);
+        // One failed read, then ONE successful read kept for the epoch.
+        expect(epochStartReads).toHaveBeenCalledTimes(2);
     });
 
     it('getPerformanceFeeSchedule and getTranchePerformanceFee still REJECT on a failed read', async () => {
@@ -527,6 +625,7 @@ describe('kasu.strategies.getTranchePerformanceFee — current vs next across a 
         const fee = await facade(stale, '120').getTranchePerformanceFee(POOL, JUNIOR);
         expect(fee.currentPercent).toBeNaN();
         expect(fee.nextPercent).toBeNaN();
+        expect(fee.unknownReason).toBe('stale');
         await expect(
             facade(new Error('down'), '120').getTranchePerformanceFee(POOL, JUNIOR),
         ).rejects.toThrow('down');

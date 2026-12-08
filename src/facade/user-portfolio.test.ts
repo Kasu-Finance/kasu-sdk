@@ -6,7 +6,7 @@ import { UserLending } from '../services/UserLending/user-lending';
 import { PortfolioFacade } from './user-portfolio';
 
 describe('PortfolioFacade.getPositions — one fee schedule read', () => {
-    it('reads the schedule once and passes it to the pool overview and the summary', async () => {
+    it('reads the schedule once, in parallel with the pools, and passes it to both', async () => {
         const schedule = unknownPerformanceFeeSchedule();
         const getCurrentPerformanceFeeSchedule = jest.fn(() =>
             Promise.resolve(schedule),
@@ -36,12 +36,19 @@ describe('PortfolioFacade.getPositions — one fee schedule read', () => {
         expect(getCurrentPerformanceFeeSchedule).toHaveBeenCalledTimes(1);
         expect(getCurrentPerformanceFeeSchedule).toHaveBeenCalledWith('120');
         expect(getPerformanceFeeSchedule).not.toHaveBeenCalled();
-        expect(getPoolOverview).toHaveBeenCalledWith('120', undefined, schedule);
-        expect(getPortfolioSummary).toHaveBeenCalledWith(
+        // The pending read itself is handed on: the schedule read runs in
+        // parallel with the pool read, and the summary reuses it.
+        const passedToOverview = (getPoolOverview.mock.calls[0] as unknown[])[2];
+        const passedToSummary = (getPortfolioSummary.mock.calls[0] as unknown[])[3];
+        expect(passedToOverview).toBe(passedToSummary);
+        await expect(passedToOverview).resolves.toBe(schedule);
+        expect(getPoolOverview.mock.calls[0]).toEqual(
+            expect.arrayContaining(['120', undefined]),
+        );
+        expect((getPortfolioSummary.mock.calls[0] as unknown[]).slice(0, 3)).toEqual([
             '0x0000000000000000000000000000000000000001',
             [],
             '120',
-            schedule,
-        );
+        ]);
     });
 });

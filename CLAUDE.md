@@ -354,7 +354,7 @@ they were duplicated across the applications, and the copies drifted.
 | Module                    | What it owns                                                                      |
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `rates.ts`                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`           |
-| `performance-fee.ts`      | `resolvePerformanceFee` (tranche override → pool override → global checkpoint → base; largest `startEpoch <= E`; a cleared override falls through; a set 0 is 0%; unknown base → `NaN`), `tranchePerformanceFee` (current + next), `pendingPerformanceFeeChange` (only when the two differ), `feePercentOf` (held now) / `offerFeePercentOf` (offered — next epoch; the tranche's own fee wins, a legacy scalar only when the field is absent), `isScheduleCurrentFor` (+ `PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS`), `unknownPerformanceFeeSchedule` |
+| `performance-fee.ts`      | `resolvePerformanceFee` (tranche override → pool override → global checkpoint → base; largest `startEpoch <= E`; a cleared override falls through; a set 0 is 0%; unknown base → `NaN`), `tranchePerformanceFee` (current + next), `pendingPerformanceFeeChange` (only when the two differ), `feePercentOf` (held now) / `offerFeePercentOf` (offered — next epoch; the tranche's own fee wins, a legacy scalar only when the field is absent), `isScheduleCurrentFor` (no grace), `isNextEpochFeeFresh` (+ `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`), `checkPerformanceFeeSchedule` / `performanceFeeScheduleForEpoch` (the epoch tag), `unknownPerformanceFeeSchedule(reason)` |
 | `tranches.ts`             | Capacity gate, seniority ranking, default pick, pool status, gross/net APY bounds |
 | `deposit-bounds.ts`       | Min/max deposit, the Min/Max shortcut values, cent snapping                       |
 | `pools.ts`                | Visible-pool selection and sort, best tranche, max net rate ceiling               |
@@ -613,11 +613,11 @@ the checkpoints; its README section "Performance fees per tranche" is the
 contract this follows.
 
 - **Held now → `performanceFeePercent`; offered → `nextEpochPerformanceFeePercent`.**
-  Interest on a balance already lent (weekly interest, protocol fees, the
-  locking projection, portfolio) uses the current epoch's fee. A forward rate
-  for money not yet lent (`netTrancheApyBounds`, `maxNetRateCeiling`,
-  `pickHighestYieldTranche`) uses the next epoch's: a deposit made now earns
-  from there, and every change starts there. A late clearing charges the fee
+  Interest on a balance already lent (weekly interest, weekly protocol fees,
+  portfolio) uses the current epoch's fee. A forward figure (`netTrancheApyBounds`,
+  `maxNetRateCeiling`, `pickHighestYieldTranche`, the one-year locking
+  projection) uses the next epoch's: a deposit made now earns from there,
+  and every change starts there. A late clearing charges the fee
   of the epoch it clears, so a weekly projection can be one epoch's fee off
   right after a change.
 - `DataService.getPerformanceFeeSchedule()` (`services/DataService/performance-fees.ts`)
@@ -629,17 +629,29 @@ contract this follows.
   `performanceFee`.
 - **Reads that carry the fee only as a field never fail on it.**
   `getCurrentPerformanceFeeSchedule(currentEpoch)` reads the schedule and
-  `SystemVariables.epochStartTimestamp(currentEpoch)` together and returns
-  `unknownPerformanceFeeSchedule()` (every fee `NaN`) when either read fails
-  or the schedule is STALE: `isScheduleCurrentFor` — a change made at t starts
-  at epoch(t) + 1, so epoch E's fees are final once the subgraph has indexed
-  past E's start; one hour of grace (`asOfTimestamp ≥ start(E) − 3600`); a
-  missing `_meta` is stale. `getPoolOverview`, `getPoolTranches`,
-  `getUserRequests`, `getPortfolioSummary`, the strategies reads and
-  `getPositions` (ONE read, passed down) use it; the locking projection uses
-  the same guard and returns `NaN`. `getPerformanceFeeSchedule` and
+  `SystemVariables.epochStartTimestamp(currentEpoch)` (memoised per epoch per
+  instance; a failure is retried next call) together, then
+  `checkPerformanceFeeSchedule`:
+  - **current-epoch fees** are final once the subgraph has indexed up to the
+    epoch start — `asOfTimestamp ≥ start(E)`, NO grace (a change in a block
+    before start(E) is exactly the set that applies to E). Else unknown
+    (`stale`).
+  - **next-epoch fees** are never final: "as of `asOfTimestamp`", unknown
+    when `now − asOfTimestamp > PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`
+    (3600; `now` is the service's injectable clock, `Date.now`).
+  - `asOfTimestamp` is `_meta.block.timestamp`, or `provider.getBlock(
+    _meta.block.number).timestamp` when the subgraph reports `null` (seen on
+    syncing Goldsky versions); every page is pinned to `_meta.block.number`.
+  - any failed read → unknown (`unreadable`), one warning.
+  The result is tagged `checkedForEpoch`; `getPoolOverview`,
+  `getPortfolioSummary` and `calculateWeeklyProtocolFees` treat a schedule
+  whose tag is missing or another epoch as unknown (`unchecked`), so a raw
+  `getPerformanceFeeSchedule()` result passed in never yields unchecked
+  fees. `getPositions` reads it ONCE, in parallel with the pools, and passes
+  the pending read down. `getPerformanceFeeSchedule` and
   `DataService.getTranchePerformanceFee` reject; the facade's
-  `getTranchePerformanceFee` rejects when unreadable and is `NaN` when stale.
+  `getTranchePerformanceFee` (`getCheckedPerformanceFeeSchedule`) rejects
+  when unreadable and returns `unknownReason` with any `NaN`.
 - `domain/performance-fee.ts` resolves a fee: tranche override → pool override
   → global → base, each the entry with the largest `startEpoch <= E`; a cleared
   override (`isFeeSet = false`) falls through; a set 0 is a real 0%; an
@@ -654,9 +666,9 @@ contract this follows.
   pool overviews). `feePercentOf` / `offerFeePercentOf` / `weeklyInterest`
   take the deprecated scalar ONLY when the field is ABSENT (`undefined`); a
   `null`, non-finite or out-of-range fee is unknown.
-- `Portfolio.calculateWeeklyProtocolFees` and
-  `Locking.calculateUserLockProjectedProtocolFeeRewards` charge each tranche's
-  interest at that tranche's fee in the current epoch.
+- `Portfolio.calculateWeeklyProtocolFees` charges each tranche's interest at
+  that tranche's CURRENT fee; `Locking.calculateUserLockProjectedProtocolFeeRewards`
+  (a forward year for a new lock) at its NEXT-epoch fee.
 - `DataService.getPerformanceFee()` / `StrategiesFacade.getPerformanceFeePercent()`
   are DEPRECATED: the subgraph's `SystemVariables.performanceFee` is the latest
   global fee SET — it can be pending and it ignores overrides.

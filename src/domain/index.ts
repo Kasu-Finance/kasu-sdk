@@ -34,11 +34,14 @@ export {
 } from './rates';
 
 export {
+    checkPerformanceFeeSchedule,
     feePercentOf,
+    isNextEpochFeeFresh,
     isScheduleCurrentFor,
     offerFeePercentOf,
     pendingPerformanceFeeChange,
-    PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS,
+    PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS,
+    performanceFeeScheduleForEpoch,
     resolvePerformanceFee,
     tranchePerformanceFee,
     unknownPerformanceFeeSchedule,
@@ -47,6 +50,7 @@ export type {
     GlobalPerformanceFeeCheckpoint,
     PendingPerformanceFeeChange,
     PerformanceFeeSchedule,
+    PerformanceFeeUnknownReason,
     ScopedPerformanceFeeCheckpoint,
     TranchePerformanceFee,
 } from './performance-fee';

@@ -85,37 +85,75 @@ export interface PerformanceFeeSchedule {
     tranche: ScopedPerformanceFeeCheckpoint[];
     /**
      * The subgraph's indexed block (`_meta.block.number`) when the schedule
-     * was read; `undefined` when the subgraph did not report it.
+     * was read; `undefined` when the subgraph did not report it. Every page
+     * of the read is pinned to this block.
      */
     asOfBlock?: number;
     /**
-     * Unix SECONDS of that block (`_meta.block.timestamp`); `undefined` when
-     * not reported. See `isScheduleCurrentFor`.
+     * Unix SECONDS of that block: `_meta.block.timestamp`, or — when the
+     * subgraph reports `null` (a version still syncing) — the chain's own
+     * timestamp of `asOfBlock`. `undefined` when neither is known. See
+     * `isScheduleCurrentFor` and `isNextEpochFeeFresh`.
      */
     asOfTimestamp?: number;
+    /**
+     * Set by `checkPerformanceFeeSchedule` (`DataService.
+     * getCurrentPerformanceFeeSchedule`): the epoch this schedule was checked
+     * for. A read that resolves epoch E's fees from a schedule whose tag is
+     * missing or is not E treats it as unknown (`performanceFeeScheduleForEpoch`).
+     */
+    checkedForEpoch?: number;
+    /**
+     * Set with `checkedForEpoch`: `false` when the schedule is older than
+     * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` — the NEXT epoch's fees
+     * are then unknown (`NaN`); the current epoch's stay known.
+     */
+    nextEpochFeeFresh?: boolean;
+    /** Set when EVERY fee from this schedule is unknown, and why. */
+    unknownReason?: PerformanceFeeUnknownReason;
 }
 
 /**
- * How far (seconds) the subgraph may lag behind the START of the current
- * epoch and still be trusted for that epoch's fees: normal indexing lag
- * at the epoch boundary.
+ * Why a fee is unknown:
+ * - `unreadable` — the schedule (or the epoch start, or the block time)
+ *   could not be read;
+ * - `stale` — the subgraph has not indexed up to the start of the current
+ *   epoch, or (next-epoch fee only) the schedule is older than
+ *   `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`;
+ * - `unchecked` — a schedule passed in was not checked for this epoch;
+ * - `base-fee-unknown` — the resolution needed the base fee and the subgraph
+ *   could not derive it;
+ * - `invalid` — a fee outside 0..100, or an ambiguous schedule.
  */
-export const PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS = 3600;
+export type PerformanceFeeUnknownReason =
+    | 'unreadable'
+    | 'stale'
+    | 'unchecked'
+    | 'base-fee-unknown'
+    | 'invalid';
 
 /**
- * Is `schedule` complete for the epoch that starts at `epochStartTimestamp`?
+ * How old (seconds) a schedule may be and still give the NEXT epoch's fee.
+ * The next epoch's fee is never final — a change can be scheduled until the
+ * epoch starts — so it is only "as of `asOfTimestamp`", and unknown once the
+ * schedule is older than this.
+ */
+export const PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS = 3600;
+
+/**
+ * Are the CURRENT epoch's fees final in `schedule`?
  *
- * A fee change made at time t starts at epoch(t) + 1, so the fees of epoch E
- * are final once every change made before E began is indexed: the schedule
- * is current when the subgraph has indexed up to the start of E, less
- * `PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS`. A subgraph further behind may be
- * missing a change that already applies — its fees must be treated as
- * UNKNOWN. A schedule without `asOfTimestamp`, or an unusable epoch start,
- * is not current.
+ * A change made in a block with timestamp t starts at epoch(t) + 1, so the
+ * changes that apply to epoch E are exactly those made before E started.
+ * The schedule is current once the subgraph has indexed up to that start:
  *
  * ```
- * current ⇔ asOfTimestamp ≥ epochStartTimestamp − 3600
+ * current ⇔ asOfTimestamp ≥ epochStartTimestamp
  * ```
+ *
+ * No grace: a subgraph even a second behind may miss a change made just
+ * before the boundary, whose fee already applies. A schedule without
+ * `asOfTimestamp`, or an unusable epoch start, is not current.
  *
  * @param epochStartTimestamp unix SECONDS at which the current epoch began
  *   (`SystemVariables.epochStartTimestamp(currentEpoch)`).
@@ -129,24 +167,90 @@ export function isScheduleCurrentFor(
     if (!Number.isFinite(epochStartTimestamp) || epochStartTimestamp <= 0) {
         return false;
     }
-    return (
-        asOf >= epochStartTimestamp - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS
-    );
+    return asOf >= epochStartTimestamp;
+}
+
+/**
+ * Is the NEXT epoch's fee in `schedule` recent enough to show?
+ *
+ * ```
+ * fresh ⇔ nowSeconds − asOfTimestamp ≤ PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS
+ * ```
+ *
+ * Without `asOfTimestamp`, or with a non-finite clock, it is not fresh.
+ *
+ * @param nowSeconds the caller's clock, unix SECONDS.
+ */
+export function isNextEpochFeeFresh(
+    schedule: PerformanceFeeSchedule,
+    nowSeconds: number,
+): boolean {
+    const asOf = schedule.asOfTimestamp;
+    if (typeof asOf !== 'number' || !Number.isFinite(asOf)) return false;
+    if (!Number.isFinite(nowSeconds)) return false;
+    return nowSeconds - asOf <= PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS;
 }
 
 /**
  * A schedule that resolves EVERY fee to `NaN`: what a read that only carries
- * the fee as a field uses when the schedule could not be read or is stale.
- * Never the old global fee.
+ * the fee as a field uses when the schedule could not be read, is stale, or
+ * was not checked for the epoch. Never the old global fee.
  */
-export function unknownPerformanceFeeSchedule(): PerformanceFeeSchedule {
-    return {
+export function unknownPerformanceFeeSchedule(
+    reason: PerformanceFeeUnknownReason = 'unreadable',
+    checkedForEpoch?: number,
+): PerformanceFeeSchedule {
+    const schedule: PerformanceFeeSchedule = {
         baseFeePercent: NaN,
         baseFeeKnown: false,
         global: [],
         pool: [],
         tranche: [],
+        nextEpochFeeFresh: false,
+        unknownReason: reason,
     };
+    if (checkedForEpoch !== undefined) {
+        schedule.checkedForEpoch = checkedForEpoch;
+    }
+    return schedule;
+}
+
+/**
+ * The schedule to resolve `currentEpoch`'s fees with, tagged with the epoch
+ * and the freshness of its next-epoch fees: the unknown schedule (`stale`)
+ * when `isScheduleCurrentFor` fails, else `schedule` with `checkedForEpoch`
+ * and `nextEpochFeeFresh` set. Pure: the epoch start and the clock are the
+ * caller's.
+ */
+export function checkPerformanceFeeSchedule(
+    schedule: PerformanceFeeSchedule,
+    currentEpoch: number,
+    epochStartTimestamp: number,
+    nowSeconds: number,
+): PerformanceFeeSchedule {
+    if (!isScheduleCurrentFor(schedule, epochStartTimestamp)) {
+        return unknownPerformanceFeeSchedule('stale', currentEpoch);
+    }
+    return {
+        ...schedule,
+        checkedForEpoch: currentEpoch,
+        nextEpochFeeFresh: isNextEpochFeeFresh(schedule, nowSeconds),
+    };
+}
+
+/**
+ * `schedule` when it was checked for `epoch` (`checkedForEpoch === epoch`),
+ * else the unknown schedule (`unchecked`). A raw
+ * `DataService.getPerformanceFeeSchedule()` result is never checked, so
+ * passing one where a checked schedule is expected gives unknown fees,
+ * never unchecked ones.
+ */
+export function performanceFeeScheduleForEpoch(
+    schedule: PerformanceFeeSchedule | null | undefined,
+    epoch: number,
+): PerformanceFeeSchedule {
+    if (schedule && schedule.checkedForEpoch === epoch) return schedule;
+    return unknownPerformanceFeeSchedule('unchecked', epoch);
 }
 
 /** A tranche's fee in the current epoch and the next one. */
@@ -156,10 +260,13 @@ export interface TranchePerformanceFee {
     /** Fee charged on this epoch's interest, percent (`NaN` = unknown). */
     currentPercent: number;
     /**
-     * Fee charged on the NEXT epoch's interest, percent (`NaN` = unknown).
-     * Equals `currentPercent` when no change is pending.
+     * Fee charged on the NEXT epoch's interest, percent (`NaN` = unknown),
+     * as of the schedule's `asOfTimestamp` — never final. Equals
+     * `currentPercent` when no change is pending.
      */
     nextPercent: number;
+    /** Set when either fee is `NaN`: why. */
+    unknownReason?: PerformanceFeeUnknownReason;
 }
 
 /** A fee change that takes effect at the next epoch. */
@@ -278,6 +385,10 @@ export function resolvePerformanceFee(
 
 /**
  * A tranche's fee in `currentEpoch` and in `currentEpoch + 1`.
+ *
+ * The next epoch's fee is `NaN` when the schedule says its next-epoch fees
+ * are not fresh (`nextEpochFeeFresh === false`). `unknownReason` says why a
+ * `NaN` is unknown.
  */
 export function tranchePerformanceFee(
     schedule: PerformanceFeeSchedule,
@@ -285,21 +396,35 @@ export function tranchePerformanceFee(
     trancheId: string,
     currentEpoch: number,
 ): TranchePerformanceFee {
-    return {
+    const currentPercent = resolvePerformanceFee(
+        schedule,
+        poolId,
+        trancheId,
+        currentEpoch,
+    );
+    const nextStale = schedule.nextEpochFeeFresh === false;
+    const nextPercent = nextStale
+        ? NaN
+        : resolvePerformanceFee(schedule, poolId, trancheId, currentEpoch + 1);
+    const fee: TranchePerformanceFee = {
         epoch: currentEpoch,
-        currentPercent: resolvePerformanceFee(
-            schedule,
-            poolId,
-            trancheId,
-            currentEpoch,
-        ),
-        nextPercent: resolvePerformanceFee(
-            schedule,
-            poolId,
-            trancheId,
-            currentEpoch + 1,
-        ),
+        currentPercent,
+        nextPercent,
     };
+    if (Number.isNaN(currentPercent) || Number.isNaN(nextPercent)) {
+        fee.unknownReason =
+            schedule.unknownReason ??
+            (Number.isNaN(currentPercent)
+                ? schedule.baseFeeKnown
+                    ? 'invalid'
+                    : 'base-fee-unknown'
+                : nextStale
+                  ? 'stale'
+                  : schedule.baseFeeKnown
+                    ? 'invalid'
+                    : 'base-fee-unknown');
+    }
+    return fee;
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 } from '../../contracts';
 import {
     PerformanceFeeSchedule,
+    performanceFeeScheduleForEpoch,
     resolvePerformanceFee,
     tranchePerformanceFee,
 } from '../../domain/performance-fee';
@@ -38,6 +39,7 @@ import {
     RiskManagementGroupDirectus,
 } from './directus-types';
 import {
+    fetchCheckedPerformanceFeeSchedule,
     fetchCurrentPerformanceFeeSchedule,
     fetchPerformanceFeeSchedule,
 } from './performance-fees';
@@ -107,6 +109,10 @@ export class DataService {
     private _directusPoolOverview: PoolOverviewDirectus[] | undefined;
     private readonly _explicitHistoryProvider: Provider | undefined;
     private _builtHistoryProviders: Provider[] | undefined;
+    /** The chain, for a block's time when the subgraph reports none. */
+    private readonly _provider: Provider | undefined;
+    /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
+    private readonly _epochStarts = new Map<number, Promise<number>>();
     /** Immutable past-block reads, kept for the life of this instance. */
     private readonly _tvlHistoryCache = new PastBlockCache();
 
@@ -118,11 +124,19 @@ export class DataService {
      * `NO_HISTORY_PROVIDER_MESSAGE`. Never the default provider: a pruned
      * node refuses old blocks.
      */
+    /**
+     * @param nowMs - the clock the next-epoch fee freshness is judged by;
+     * `Date.now` unless injected (tests).
+     */
     constructor(
         private _kasuConfig: SdkConfig,
         signerOrProvider: Signer | Provider,
         historyProvider?: Provider,
+        private readonly _nowMs: () => number = Date.now,
     ) {
+        this._provider = Signer.isSigner(signerOrProvider)
+            ? signerOrProvider.provider
+            : signerOrProvider;
         this._externalTvlAbi = KasuPoolExternalTVLAbi__factory.connect(
             _kasuConfig.contracts.ExternalTVL,
             signerOrProvider,
@@ -598,14 +612,16 @@ export class DataService {
      * or the subgraph is behind the start of `epochId`, those fields are
      * `NaN` and the pools are still returned.
      *
-     * @param feeSchedule optional: a schedule already read for `epochId` with
+     * @param feeSchedule optional: a schedule (or its pending read) from
      *   `getCurrentPerformanceFeeSchedule(epochId)`, so a caller that needs it
-     *   again (portfolio positions) reads it once.
+     *   again (portfolio positions) reads it once. A schedule not checked for
+     *   `epochId` — untagged (a raw `getPerformanceFeeSchedule()` result) or
+     *   checked for another epoch — gives unknown fees (`NaN`).
      */
     async getPoolOverview(
         epochId: string,
         id_in?: string[],
-        feeSchedule?: PerformanceFeeSchedule,
+        feeSchedule?: PerformanceFeeSchedule | Promise<PerformanceFeeSchedule>,
     ): Promise<PoolOverview[]> {
         const trancheNames: string[][] = [
             ['Senior'],
@@ -615,7 +631,7 @@ export class DataService {
 
         const currentEpoch = epochNumberOf(epochId);
         // One schedule read per call, shared by every tranche.
-        const [poolOverviewResults, fees] = await Promise.all([
+        const [poolOverviewResults, suppliedOrRead] = await Promise.all([
             this._graph.request<LendingPoolSubgraphReturn>(
                 getPoolOverviewQuery(id_in),
                 {
@@ -625,6 +641,10 @@ export class DataService {
             ),
             feeSchedule ?? this.getCurrentPerformanceFeeSchedule(epochId),
         ]);
+        const fees = performanceFeeScheduleForEpoch(
+            suppliedOrRead,
+            currentEpoch,
+        );
 
         if (!this._directusPoolOverview) {
             if (this._kasuConfig.directusUrl) {
@@ -911,22 +931,85 @@ export class DataService {
     }
 
     /**
-     * The deployment's whole performance-fee schedule: the base fee and every
-     * global, pool and tranche checkpoint (all pages). Resolve a tranche's
-     * fee from it with `resolvePerformanceFee` / `tranchePerformanceFee`.
+     * The deployment's whole performance-fee schedule, UNCHECKED: the base fee
+     * and every global, pool and tranche checkpoint (all pages, pinned to one
+     * block), with `asOfBlock` / `asOfTimestamp`. Resolve a tranche's fee from
+     * it with `resolvePerformanceFee` / `tranchePerformanceFee`, after checking
+     * it with `checkPerformanceFeeSchedule` — or use
+     * `getCurrentPerformanceFeeSchedule`, which does both. Passed to
+     * `getPoolOverview` / `getPortfolioSummary` as it is, it gives unknown
+     * fees: it carries no `checkedForEpoch`.
      *
      * Needs the 2026-11 subgraph schema (kasu-base v1.0.15, kasu-xdc v1.0.2,
      * kasu-xdc-usdc v1.0.2 or later). REJECTS when the read fails — there is
      * deliberately no fallback to the old global `performanceFee`.
-     * `asOfBlock` / `asOfTimestamp` say how far the subgraph had indexed;
-     * check them with `isScheduleCurrentFor` before trusting the current
-     * epoch's fees.
      */
     async getPerformanceFeeSchedule(): Promise<PerformanceFeeSchedule> {
-        return await fetchPerformanceFeeSchedule(<T>(
-            document: string,
-            variables: Record<string, unknown>,
-        ) => this._graph.request<T>(document, variables));
+        return await fetchPerformanceFeeSchedule(this._feeRequest, {
+            blockTimestamp: this._blockTimestamp,
+        });
+    }
+
+    /**
+     * The fee schedule CHECKED for `currentEpoch` — what every read that
+     * resolves the current epoch's fees uses. NEVER rejects:
+     * - the subgraph not yet indexed up to the start of `currentEpoch`
+     *   (`isScheduleCurrentFor`) → unknown (`unknownReason: 'stale'`);
+     * - older than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` → next-epoch
+     *   fees unknown (`nextEpochFeeFresh: false`), current ones known;
+     * - any read failed (schedule, epoch start, block time) → unknown
+     *   (`unreadable`), with one warning.
+     * Tagged `checkedForEpoch: currentEpoch`, so it can be passed to
+     * `getPoolOverview` / `Portfolio.getPortfolioSummary` for that epoch.
+     */
+    async getCurrentPerformanceFeeSchedule(
+        currentEpoch: string | number,
+    ): Promise<PerformanceFeeSchedule> {
+        const epoch = epochNumberOf(currentEpoch);
+        return await fetchCurrentPerformanceFeeSchedule(
+            this._feeRequest,
+            epoch,
+            this._feeReads(epoch),
+        );
+    }
+
+    /**
+     * `getCurrentPerformanceFeeSchedule`, but REJECTS when a read fails
+     * (a stale subgraph still gives the unknown schedule).
+     */
+    async getCheckedPerformanceFeeSchedule(
+        currentEpoch: string | number,
+    ): Promise<PerformanceFeeSchedule> {
+        const epoch = epochNumberOf(currentEpoch);
+        return await fetchCheckedPerformanceFeeSchedule(
+            this._feeRequest,
+            epoch,
+            this._feeReads(epoch),
+        );
+    }
+
+    /**
+     * Unix SECONDS at which `epoch` starts
+     * (`SystemVariables.epochStartTimestamp`). Immutable, so it is read once
+     * per epoch and kept for the life of this instance; a failed read is not
+     * kept, and the next call reads again. Rejects for an epoch that is not
+     * a non-negative integer.
+     */
+    async getEpochStartTimestamp(epoch: string | number): Promise<number> {
+        const n = epochNumberOf(epoch);
+        if (!Number.isSafeInteger(n) || n < 0) {
+            throw new Error(`getEpochStartTimestamp: not an epoch: ${String(epoch)}`);
+        }
+        const cached = this._epochStarts.get(n);
+        if (cached) return await cached;
+        const read = this._systemVariablesAbi
+            .epochStartTimestamp(n)
+            .then((start) => start.toNumber());
+        this._epochStarts.set(n, read);
+        read.catch(() => {
+            if (this._epochStarts.get(n) === read) this._epochStarts.delete(n);
+        });
+        return await read;
     }
 
     /**
@@ -934,45 +1017,14 @@ export class DataService {
      * percent (0..100): tranche override, else pool override, else global.
      * `NaN` when it cannot be resolved. Pass the current epoch for the fee
      * charged now and the current epoch + 1 for the next one. Rejects when
-     * the schedule read fails. It does not know the current epoch, so it
-     * does not check the subgraph is up to date; `kasu.strategies.
-     * getTranchePerformanceFee` does.
+     * the schedule read fails. It reads the UNCHECKED schedule (it does not
+     * know the current epoch); `kasu.strategies.getTranchePerformanceFee`
+     * applies the checks.
      *
      * @param poolId the lending pool address (any case).
      * @param trancheId the tranche address (any case).
      * @param epoch the epoch number.
      */
-    /**
-     * The fee schedule to resolve the CURRENT epoch's fees with, for reads
-     * that carry the fee as a field. NEVER rejects: when the schedule or the
-     * epoch start cannot be read, or the subgraph has not indexed up to the
-     * start of `currentEpoch` (less one hour, `isScheduleCurrentFor`), it is
-     * the unknown schedule — every fee resolves to `NaN`.
-     */
-    async getCurrentPerformanceFeeSchedule(
-        currentEpoch: string | number,
-    ): Promise<PerformanceFeeSchedule> {
-        return await fetchCurrentPerformanceFeeSchedule(
-            <T>(document: string, variables: Record<string, unknown>) =>
-                this._graph.request<T>(document, variables),
-            () => this.getEpochStartTimestamp(currentEpoch),
-        );
-    }
-
-    /**
-     * Unix SECONDS at which `epoch` starts
-     * (`SystemVariables.epochStartTimestamp`). Rejects for an epoch that is
-     * not a non-negative integer.
-     */
-    async getEpochStartTimestamp(epoch: string | number): Promise<number> {
-        const n = epochNumberOf(epoch);
-        if (!Number.isSafeInteger(n) || n < 0) {
-            throw new Error(`getEpochStartTimestamp: not an epoch: ${String(epoch)}`);
-        }
-        const start = await this._systemVariablesAbi.epochStartTimestamp(n);
-        return start.toNumber();
-    }
-
     async getTranchePerformanceFee(
         poolId: string,
         trancheId: string,
@@ -985,6 +1037,31 @@ export class DataService {
             trancheId,
             epochNumberOf(epoch),
         );
+    }
+
+    private readonly _feeRequest = <T>(
+        document: string,
+        variables: Record<string, unknown>,
+    ): Promise<T> => this._graph.request<T>(document, variables);
+
+    private readonly _blockTimestamp = async (
+        blockNumber: number,
+    ): Promise<number> => {
+        if (!this._provider) {
+            throw new Error('no provider to read the block time from');
+        }
+        const block = await this._provider.getBlock(blockNumber);
+        return block.timestamp;
+    };
+
+    private _feeReads(
+        epoch: number,
+    ): Parameters<typeof fetchCheckedPerformanceFeeSchedule>[2] {
+        return {
+            blockTimestamp: this._blockTimestamp,
+            epochStartTimestamp: () => this.getEpochStartTimestamp(epoch),
+            nowSeconds: () => Math.floor(this._nowMs() / 1000),
+        };
     }
 
     async getRiskManagement(id_in?: string[]): Promise<RiskManagement[]> {

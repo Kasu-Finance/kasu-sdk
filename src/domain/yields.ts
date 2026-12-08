@@ -111,7 +111,8 @@ function isUsableFeePercent(feePercent: number | null): feePercent is number {
  *
  * ```
  * weekly = Σ slice.balance × slice.epochRate × (1 − fee(slice) / 100)
- * fee(slice) = slice.feePercent ?? feePercent
+ * fee(slice) = slice.feePercent if it is defined, else the deprecated scalar
+ *             (a null slice.feePercent stays unknown → the result is null)
  * ```
  *
  * Each slice is netted with ITS OWN tranche's fee when it carries one

@@ -68,7 +68,8 @@ export interface UserRequest {
     /**
      * OFFERED: that tranche's fee for the next epoch, same units — net `apy`
      * and `fixedTermConfig.apy` with it for a request still pending (money
-     * not yet lent earns from the next epoch).
+     * not yet lent earns from the next epoch). As of the fee schedule's
+     * `asOfTimestamp`; `NaN` once that is more than an hour old.
      */
     nextEpochPerformanceFeePercent: number;
     fixedTermConfig:

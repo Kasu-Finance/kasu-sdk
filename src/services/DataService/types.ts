@@ -79,8 +79,10 @@ export interface PoolTranche {
     /**
      * OFFERED: the fee for the NEXT epoch, same units — net a rate offered to
      * money not yet lent with it (a deposit made now earns from the next
-     * epoch; every fee change starts there). Equals `performanceFeePercent`
-     * when no change is pending. `NaN` when unknown.
+     * epoch; every fee change starts there). Never final: it is as of the
+     * schedule's `asOfTimestamp`, and `NaN` once that is more than
+     * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` old. Equals
+     * `performanceFeePercent` when no change is pending. `NaN` when unknown.
      */
     nextEpochPerformanceFeePercent: number;
 }
@@ -148,8 +150,10 @@ export interface TrancheData {
     /**
      * OFFERED: the fee for the NEXT epoch, same units — net a rate offered to
      * money not yet lent with it (a deposit made now earns from the next
-     * epoch; every fee change starts there). Equals `performanceFeePercent`
-     * when no change is pending. `NaN` when unknown.
+     * epoch; every fee change starts there). Never final: it is as of the
+     * schedule's `asOfTimestamp`, and `NaN` once that is more than
+     * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` old. Equals
+     * `performanceFeePercent` when no change is pending. `NaN` when unknown.
      */
     nextEpochPerformanceFeePercent: number;
 }

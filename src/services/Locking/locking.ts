@@ -18,7 +18,7 @@ import {
     IUserManagerAbi__factory,
 } from '../../contracts';
 import { MAX_ADDITIONAL_LOYALTY_LEVELS } from '../../domain/loyalty';
-import { resolvePerformanceFee } from '../../domain/performance-fee';
+import { tranchePerformanceFee } from '../../domain/performance-fee';
 import { epochRateToApy, EPOCHS_IN_YEAR } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
 import { fetchCurrentPerformanceFeeSchedule } from '../DataService/performance-fees';
@@ -72,10 +72,23 @@ export class KSULocking {
     private readonly _userLoyaltyRewardsAbi: IUserLoyaltyRewardsAbi;
     private readonly _isLiteDeployment: boolean;
 
+    /** The chain, for a block's time when the subgraph reports none. */
+    private readonly _provider: Provider | undefined;
+    /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
+    private readonly _epochStarts = new Map<number, Promise<number>>();
+
+    /**
+     * @param nowMs - the clock the next-epoch fee freshness is judged by;
+     * `Date.now` unless injected (tests).
+     */
     constructor(
         private _kasuConfig: SdkConfig,
         signerOrProvider: Signer | Provider,
+        private readonly _nowMs: () => number = Date.now,
     ) {
+        this._provider = Signer.isSigner(signerOrProvider)
+            ? signerOrProvider.provider
+            : signerOrProvider;
         this._isLiteDeployment = _kasuConfig.isLiteDeployment;
 
         this._contractAbi = IKSULockingAbi__factory.connect(
@@ -201,12 +214,14 @@ export class KSULocking {
      * The protocol-fee rewards a new lock of `KSULocked` KASU for
      * `lockPeriod` is projected to earn in a year, in stable units.
      *
-     * Each tranche's projected interest is charged with THAT tranche's
-     * performance fee in `epochId` (tranche override, else pool override,
-     * else global — `resolvePerformanceFee`). `NaN` when a tranche that earns
-     * interest has an unknown fee — also when the fee schedule cannot be read
-     * or the subgraph is behind the start of `epochId` (the schedule is then
-     * unknown, never the old global fee).
+     * A FORWARD projection for a lock not yet made, so each tranche's
+     * projected interest is charged with THAT tranche's fee for the NEXT
+     * epoch (`epochId + 1`; tranche override, else pool override, else
+     * global — the "offered → next epoch" rule). `NaN` when a tranche that
+     * earns interest has an unknown fee — also when the fee schedule cannot
+     * be read, the subgraph is behind the start of `epochId`, or the schedule
+     * is older than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (never the
+     * old global fee).
      */
     async calculateUserLockProjectedProtocolFeeRewards(
         epochId: string,
@@ -233,11 +248,17 @@ export class KSULocking {
             request<LockingSummarySubgraphResult>(lockingSummariesQuery),
             this.lockDetails(lockPeriod),
             request<SystemVariables>(getSystemVariablesQuery),
-            fetchCurrentPerformanceFeeSchedule(request, async () =>
-                (
-                    await this._systemVariablesAbi.epochStartTimestamp(epoch)
-                ).toNumber(),
-            ),
+            fetchCurrentPerformanceFeeSchedule(request, epoch, {
+                blockTimestamp: async (blockNumber) => {
+                    if (!this._provider) {
+                        throw new Error('no provider to read the block time from');
+                    }
+                    return (await this._provider.getBlock(blockNumber))
+                        .timestamp;
+                },
+                epochStartTimestamp: () => this._epochStartTimestamp(epoch),
+                nowSeconds: () => Math.floor(this._nowMs() / 1000),
+            }),
             request<TrancheSubgraphResult>(getAllTranchesQuery, {
                 unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
             }),
@@ -290,12 +311,12 @@ export class KSULocking {
             // Nothing earned, nothing charged: no fee needed.
             if (projectedInterest === 0) continue;
 
-            const feePercent = resolvePerformanceFee(
+            const feePercent = tranchePerformanceFee(
                 feeSchedule,
                 tranche.lendingPool.id,
                 tranche.id,
                 epoch,
-            );
+            ).nextPercent;
             if (Number.isNaN(feePercent)) return NaN;
 
             projectedYearlyPerformanceFees +=
@@ -305,6 +326,25 @@ export class KSULocking {
         const totalExpectedEcosystemFees =
             projectedYearlyPerformanceFees * ecosystemFee;
         return (totalExpectedEcosystemFees * newUserRKSU) / totalRKSUAfterLock;
+    }
+
+    /** `epochStartTimestamp(epoch)`, read once per epoch; failures retried. */
+    private _epochStartTimestamp(epoch: number): Promise<number> {
+        if (!Number.isSafeInteger(epoch) || epoch < 0) {
+            return Promise.reject(new Error(`not an epoch: ${String(epoch)}`));
+        }
+        const cached = this._epochStarts.get(epoch);
+        if (cached) return cached;
+        const read = this._systemVariablesAbi
+            .epochStartTimestamp(epoch)
+            .then((start) => start.toNumber());
+        this._epochStarts.set(epoch, read);
+        read.catch(() => {
+            if (this._epochStarts.get(epoch) === read) {
+                this._epochStarts.delete(epoch);
+            }
+        });
+        return read;
     }
 
     /**

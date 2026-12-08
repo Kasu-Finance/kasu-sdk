@@ -221,11 +221,17 @@ function harness(answer: (document: string) => unknown): {
     const internals = lending as unknown as {
         _graph: unknown;
         _clearingCoordinatorAbi: unknown;
-        _dataService: { _graph: unknown; _systemVariablesAbi: unknown };
+        _dataService: {
+            _graph: unknown;
+            _systemVariablesAbi: unknown;
+            _nowMs: unknown;
+        };
     };
     internals._graph = { request };
     internals._dataService._graph = { request };
     // Epoch 10 started at EPOCH_10_START; the subgraph is indexed past it.
+    // The clock: two minutes after the subgraph's block.
+    internals._dataService._nowMs = (): number => (EPOCH_10_START + 120) * 1000;
     internals._dataService._systemVariablesAbi = {
         epochStartTimestamp: (): Promise<BigNumber> =>
             Promise.resolve(BigNumber.from(EPOCH_10_START)),

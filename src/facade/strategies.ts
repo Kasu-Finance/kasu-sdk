@@ -1,9 +1,7 @@
 import {
-    isScheduleCurrentFor,
     PerformanceFeeSchedule,
     tranchePerformanceFee,
     TranchePerformanceFee,
-    unknownPerformanceFeeSchedule,
 } from '../domain/performance-fee';
 import { PoolTvlHistoryEntry } from '../domain/pool-tvl';
 import { selectVisiblePools } from '../domain/pools';
@@ -326,9 +324,11 @@ export class StrategiesFacade {
      * percent 0..100 (`NaN` = unknown). A change is pending when
      * `nextPercent !== currentPercent`.
      *
-     * Rejects when the schedule or the epoch start cannot be read. When the
-     * subgraph has not indexed up to the start of the current epoch (less one
-     * hour, `isScheduleCurrentFor`), both fees are `NaN`.
+     * Rejects when the schedule, the epoch start or the block time cannot be
+     * read. When the subgraph has not indexed up to the start of the current
+     * epoch (`isScheduleCurrentFor`), both fees are `NaN`
+     * (`unknownReason: 'stale'`); when the schedule is older than
+     * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `nextPercent` is `NaN`.
      *
      * ```ts
      * const { currentPercent, nextPercent } =
@@ -340,16 +340,11 @@ export class StrategiesFacade {
         poolId: string,
         trancheId: string,
     ): Promise<TranchePerformanceFee> {
-        const [epochId, schedule] = await Promise.all([
-            this._userLending.getCurrentEpoch(),
-            this._dataService.getPerformanceFeeSchedule(),
-        ]);
-        const epochStart =
-            await this._dataService.getEpochStartTimestamp(epochId);
+        const epochId = await this._userLending.getCurrentEpoch();
+        const schedule =
+            await this._dataService.getCheckedPerformanceFeeSchedule(epochId);
         return tranchePerformanceFee(
-            isScheduleCurrentFor(schedule, epochStart)
-                ? schedule
-                : unknownPerformanceFeeSchedule(),
+            schedule,
             poolId,
             trancheId,
             epochNumberOf(epochId),

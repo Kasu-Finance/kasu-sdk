@@ -292,7 +292,7 @@ application formats them in its own design system and language.
 | Module               | Exports                                                                                                                                                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rates                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`                                                                                                                                  |
-| Performance fee      | `resolvePerformanceFee`, `tranchePerformanceFee`, `pendingPerformanceFeeChange`, `feePercentOf` (held now), `offerFeePercentOf` (offered), `isScheduleCurrentFor`, `PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS`, `unknownPerformanceFeeSchedule` — the fee of a tranche for an epoch (tranche override, else pool override, else global, else the base fee; `NaN` when unknown), from the schedule `DataService.getPerformanceFeeSchedule()` reads |
+| Performance fee      | `resolvePerformanceFee`, `tranchePerformanceFee`, `pendingPerformanceFeeChange`, `feePercentOf` (held now), `offerFeePercentOf` (offered), `isScheduleCurrentFor`, `isNextEpochFeeFresh`, `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`, `unknownPerformanceFeeSchedule` — the fee of a tranche for an epoch (tranche override, else pool override, else global, else the base fee; `NaN` when unknown), from the schedule `DataService.getPerformanceFeeSchedule()` reads |
 | Tranches             | `trancheHasCapacity`, `poolAllTranchesFull`, `derivePoolStatus`, `trancheRiskRank`, `compareTrancheSeniority`, `pickDefaultTrancheId`, `trancheApyBounds`, `netTrancheApyBounds`, `MIN_TRANCHE_CAPACITY` |
 | Deposit bounds       | `resolveDepositBounds`, `resolveBoundShortcuts`, `isBelowMinimumCapacity`, `parseTrancheBound`, `floorToCents`, `ceilToCents`                                                                            |
 | Pools                | `selectVisiblePools`, `poolMaxApy`, `pickHighestYieldTranche`, `maxNetRateCeiling`                                                                                                                       |
@@ -335,10 +335,13 @@ Rules worth knowing:
   offered fee before comparing; `weeklyInterest` nets each slice with its own
   `feePercent` (held now). The old single-fee argument is used only for a
   tranche whose fee field is absent — a `null` (a `NaN` after JSON) stays
-  unknown. When the fee schedule cannot be read, or the subgraph is more than
-  an hour behind the start of the current epoch, the reads still return and
-  every fee is `NaN`; `getPerformanceFeeSchedule` and the two
-  `getTranchePerformanceFee` methods reject on a failed read instead. A late
+  unknown. When the fee schedule cannot be read, or the subgraph has not
+  indexed up to the start of the current epoch, the reads still return and
+  every fee is `NaN`; the NEXT-epoch fee is never final and is also `NaN`
+  once the schedule is more than an hour old. `getPerformanceFeeSchedule` and
+  the two `getTranchePerformanceFee` methods reject on a failed read instead.
+  A schedule passed to `getPoolOverview` / `getPortfolioSummary` must be the
+  one `getCurrentPerformanceFeeSchedule(epoch)` returned for that epoch. A late
   clearing charges the fee of the epoch it clears, so a weekly projection can
   be one epoch's fee off right after a change. `getPerformanceFee()` /
   `getPerformanceFeePercent()` are deprecated: they return the latest GLOBAL

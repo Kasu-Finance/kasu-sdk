@@ -60,6 +60,9 @@ const SCHEDULE: PerformanceFeeSchedule = {
     global: [],
     pool: [],
     tranche: [{ address: JUNIOR, startEpoch: 100, feePercent: 20, isFeeSet: true }],
+    // As `DataService.getCurrentPerformanceFeeSchedule('120')` returns it.
+    checkedForEpoch: 120,
+    nextEpochFeeFresh: true,
 };
 
 describe('Portfolio.calculateWeeklyProtocolFees — each tranche at its own fee', () => {
@@ -97,6 +100,22 @@ describe('Portfolio.calculateWeeklyProtocolFees — each tranche at its own fee'
         expect(expected).not.toBeCloseTo(oneFee, 6);
     });
 
+    it('is NaN for a schedule not checked for epochId: untagged, or checked for another epoch', () => {
+        const { checkedForEpoch: _tag, ...untagged } = SCHEDULE;
+        expect(
+            portfolio.calculateWeeklyProtocolFees({
+                ...params,
+                performanceFeeSchedule: untagged,
+            }),
+        ).toBeNaN();
+        expect(
+            portfolio.calculateWeeklyProtocolFees({
+                ...params,
+                performanceFeeSchedule: { ...SCHEDULE, checkedForEpoch: 119 },
+            }),
+        ).toBeNaN();
+    });
+
     it('is NaN when a tranche that earns interest has an unknown fee', () => {
         expect(
             portfolio.calculateWeeklyProtocolFees({
@@ -110,6 +129,8 @@ describe('Portfolio.calculateWeeklyProtocolFees — each tranche at its own fee'
 describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranche at its own fee', () => {
     const EPOCH_START = 1_800_000_000;
     let scheduleFails = false;
+    /** Checkpoints scheduled for the next epoch (121). */
+    let pendingRows: unknown[] = [];
     const lockingWithGraph = (): KSULocking => {
         const locking = new KSULocking(config(), provider());
         const request = jest.fn((document: string) => {
@@ -131,6 +152,7 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
                             isFeeSet: true,
                             startEpoch: '100',
                         },
+                        ...pendingRows,
                     ],
                 });
             }
@@ -153,9 +175,12 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
         const internals = locking as unknown as {
             _graph: unknown;
             _systemVariablesAbi: unknown;
+            _nowMs: unknown;
             lockDetails: unknown;
         };
         internals._graph = { request };
+        // The clock: two minutes after the subgraph's block.
+        internals._nowMs = (): number => (EPOCH_START + 120) * 1000;
         internals._systemVariablesAbi = {
             epochStartTimestamp: (): Promise<BigNumber> =>
                 Promise.resolve(BigNumber.from(EPOCH_START)),
@@ -171,6 +196,7 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
 
     it('projects the year with Junior at 20% and Senior at 10%', async () => {
         scheduleFails = false;
+        pendingRows = [];
         const locking = lockingWithGraph();
         // 100 KASU locked → 100 rKSU of 1000 after the lock.
         const result = await locking.calculateUserLockProjectedProtocolFeeRewards(
@@ -181,6 +207,28 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
         const yearly = 1000 * locking.calculateApy(0.003);
         const expected = (yearly * 0.2 + yearly * 0.1) * 0.4 * (100 / 1000);
         expect(result).toBeCloseTo(expected, 9);
+    });
+
+    it('a forward projection: uses each tranche fee for the NEXT epoch (Junior 30% from 121)', async () => {
+        scheduleFails = false;
+        pendingRows = [
+            {
+                id: `TRANCHE-${JUNIOR}-121`,
+                address: JUNIOR,
+                fee: '30',
+                isFeeSet: true,
+                startEpoch: '121',
+            },
+        ];
+        const locking = lockingWithGraph();
+        const result = await locking.calculateUserLockProjectedProtocolFeeRewards(
+            '120',
+            100,
+            {} as never,
+        );
+        const yearly = 1000 * locking.calculateApy(0.003);
+        expect(result).toBeCloseTo((yearly * 0.3 + yearly * 0.1) * 0.4 * 0.1, 9);
+        pendingRows = [];
     });
 
     it('is NaN when the fee schedule cannot be read — never the global fee', async () => {

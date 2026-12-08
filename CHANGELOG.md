@@ -5,6 +5,15 @@ versioning; earlier releases are described in their commit messages.
 
 ## 2.20.0
 
+**Two source-level breaks, despite the minor version.**
+1. `performanceFeePercent` and `nextEpochPerformanceFeePercent` are REQUIRED
+   fields on the output types `TrancheData`, `PoolTranche` and `UserRequest`
+   (and `performanceFeePercent` on `UserRequestEvent`): hand-built objects of
+   those types — test fixtures — no longer compile until they add them.
+2. `Portfolio.calculateWeeklyProtocolFees` needs two more inputs,
+   `performanceFeeSchedule` (from `DataService.getCurrentPerformanceFeeSchedule`)
+   and `epochId`.
+
 Per-tranche performance fees. Since the kasu-contracts 2026-11 upgrade the
 performance fee (Kasu's share of gross interest) can differ per pool and per
 tranche, and each change starts at a given epoch (always `current + 1`). The
@@ -19,11 +28,17 @@ every fee field is `NaN` (see "When the schedule is unreadable or stale").
 
 - **Held now → `performanceFeePercent`** (current epoch): interest on a
   balance already lent — `weeklyInterest` slices, the weekly protocol fees,
-  the locking projection, portfolio figures.
-- **Offered → `nextEpochPerformanceFeePercent`**: a forward rate for money not
-  yet lent — `netTrancheApyBounds`, `maxNetRateCeiling`,
-  `pickHighestYieldTranche` (its ranking and `netApy`) — because a deposit
-  made now earns from the next epoch, where every change starts.
+  portfolio figures.
+- **Forward / offered → `nextEpochPerformanceFeePercent`**: a rate for money
+  not yet lent or a projection forward — `netTrancheApyBounds`,
+  `maxNetRateCeiling`, `pickHighestYieldTranche` (its ranking and `netApy`),
+  and `Locking.calculateUserLockProjectedProtocolFeeRewards` (a one-year
+  projection for a new lock) — because a deposit made now earns from the
+  next epoch, where every change starts.
+- The current-epoch fee is FINAL once the subgraph has indexed up to the
+  epoch start. The next-epoch fee is never final: it is "as of
+  `asOfTimestamp`", and unknown once the schedule is older than
+  `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (3600 s).
 - A late clearing charges the fee of the epoch it CLEARS, so right after a
   change a weekly projection can be one epoch's fee off.
 
@@ -40,29 +55,32 @@ every fee field is `NaN` (see "When the schedule is unreadable or stale").
   whose fee field is ABSENT; a present `null` / `NaN` stays unknown.
 - `weeklyInterest`: set `feePercent` on each `InterestSlice`
   (`tranche.performanceFeePercent`) and call `weeklyInterest(slices)`.
-- Hand-built `TrancheData`, `PoolTranche`, `UserRequest` and
-  `UserRequestEvent` objects (test fixtures) need the new fields.
-- `Portfolio.calculateWeeklyProtocolFees` requires `performanceFeeSchedule`
-  and `epochId` in its input.
+- The two breaks above.
 
 ### When the schedule is unreadable or stale
 
-A schedule is STALE when the subgraph has not indexed up to the start of the
-current epoch, less one hour (`isScheduleCurrentFor`; a missing `_meta` is
-stale): a change that already applies could be missing.
+The CURRENT epoch's fees need the subgraph indexed up to the epoch start —
+`asOfTimestamp ≥ SystemVariables.epochStartTimestamp(current)`, no grace
+(`isScheduleCurrentFor`) — else every fee is unknown (`stale`). `asOfTimestamp`
+is `_meta.block.timestamp`, or the chain's time of `_meta.block.number` when
+the subgraph reports `null` (a version still syncing). The NEXT epoch's fees
+are also unknown when `now − asOfTimestamp > 3600 s`.
 
-| Read | Unreadable or stale schedule |
-| --- | --- |
-| `getPoolOverview`, `getPoolTranches`, `kasu.strategies.getAll` / `getVisible` / `getById` / `getPlatformStats` | Returned; every fee field `NaN` |
-| `UserLending.getUserRequests` / `kasu.portfolio.getTransactionHistory` / `getRequestStates` | Returned; request and event fees `NaN` |
-| `kasu.portfolio.getPositions` | Returned; tranche fees `NaN`, `summary.weekly.protocolFeesEarned` `'NaN'` |
-| `Portfolio.getPortfolioSummary` | Returned; `weekly.protocolFeesEarned` `'NaN'` |
-| `Locking.calculateUserLockProjectedProtocolFeeRewards` | `NaN` |
-| `Portfolio.calculateWeeklyProtocolFees` (pure) | `NaN` for an unknown schedule |
-| `kasu.strategies.getTranchePerformanceFee` | Rejects when unreadable; both fees `NaN` when stale |
-| `DataService.getPerformanceFeeSchedule`, `DataService.getTranchePerformanceFee` | Reject when unreadable; no staleness check (they do not know the current epoch — read `asOfTimestamp`) |
+| Read | Unreadable | Stale |
+| --- | --- | --- |
+| `getPoolOverview`, `getPoolTranches`, `kasu.strategies.getAll` / `getVisible` / `getById` / `getPlatformStats` | Data returned; every fee field `NaN` | Same |
+| `UserLending.getUserRequests` (and `getTransactionHistory` / `getRequestStates`) | Data returned; request and event fees `NaN` | Same |
+| `kasu.portfolio.getPositions` | Data returned; tranche fees `NaN`, `summary.weekly.protocolFeesEarned` `'NaN'` | Same |
+| `Portfolio.getPortfolioSummary` | Data returned; `weekly.protocolFeesEarned` `'NaN'` | Same |
+| `Locking.calculateUserLockProjectedProtocolFeeRewards` | `NaN` | `NaN` (also when only the next-epoch fee is too old) |
+| `Portfolio.calculateWeeklyProtocolFees` (pure) | `NaN` for an unknown schedule, and for one not checked for its `epochId` | — |
+| `kasu.strategies.getTranchePerformanceFee` | Rejects | Both fees `NaN`, `unknownReason: 'stale'` (only `nextPercent` when just the next-epoch fee is too old) |
+| `DataService.getPerformanceFeeSchedule`, `DataService.getTranchePerformanceFee` | Reject | No check (they do not know the current epoch) |
 
-Never the old global fee.
+A schedule passed to `getPoolOverview` / `getPortfolioSummary` must come
+from `getCurrentPerformanceFeeSchedule(epoch)` for THAT epoch: an untagged
+one (a raw `getPerformanceFeeSchedule()` result) or one checked for another
+epoch gives unknown fees (`unchecked`). Never the old global fee.
 
 ### Added
 
@@ -71,30 +89,39 @@ Never the old global fee.
   base fee, each the entry with the largest `startEpoch <= epoch`; a cleared
   override falls through; a set 0 is 0%; an unknown base that is needed is
   `NaN`; addresses compare case-insensitively), `tranchePerformanceFee`
-  (current and next epoch), `pendingPerformanceFeeChange` (`{ current, next }`
-  only when they differ), `feePercentOf` (held-now fee),
-  `offerFeePercentOf` (offered fee), `isScheduleCurrentFor`,
-  `PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS` (3600),
+  (current and next epoch, with `unknownReason`),
+  `pendingPerformanceFeeChange` (`{ current, next }` only when they differ),
+  `feePercentOf` (held-now fee), `offerFeePercentOf` (offered fee),
+  `isScheduleCurrentFor`, `isNextEpochFeeFresh`,
+  `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (3600),
+  `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`,
   `unknownPerformanceFeeSchedule`; types `PerformanceFeeSchedule` (with
-  `asOfBlock` / `asOfTimestamp` from the subgraph's `_meta`),
+  `asOfBlock`, `asOfTimestamp`, `checkedForEpoch`, `nextEpochFeeFresh`,
+  `unknownReason`), `PerformanceFeeUnknownReason` (`'unreadable' | 'stale' |
+  'unchecked' | 'base-fee-unknown' | 'invalid'`),
   `GlobalPerformanceFeeCheckpoint`, `ScopedPerformanceFeeCheckpoint`,
-  `TranchePerformanceFee`, `PendingPerformanceFeeChange`.
+  `TranchePerformanceFee` (`{ epoch, currentPercent, nextPercent,
+  unknownReason? }`), `PendingPerformanceFeeChange`.
 - `DataService.getPerformanceFeeSchedule()` — the base fee, `_meta` and every
-  checkpoint, read at top level by scope and paged until complete;
-  `DataService.getCurrentPerformanceFeeSchedule(currentEpoch)` — never
-  rejects, unknown when unreadable or stale;
-  `DataService.getEpochStartTimestamp(epoch)`;
+  checkpoint, read at top level by scope, paged until complete, every page
+  pinned to the first page's block; `DataService.getCurrentPerformanceFeeSchedule(currentEpoch)`
+  — checked and tagged, never rejects; `DataService.getCheckedPerformanceFeeSchedule(currentEpoch)`
+  — the same, rejecting on a failed read; `DataService.getEpochStartTimestamp(epoch)`
+  — read once per epoch per instance (failures retried);
   `DataService.getTranchePerformanceFee(poolId, trancheId, epoch)`.
 - `kasu.strategies.getTranchePerformanceFee(poolId, trancheId)` →
-  `{ epoch, currentPercent, nextPercent }` and
+  `{ epoch, currentPercent, nextPercent, unknownReason? }` and
   `kasu.strategies.getPerformanceFeeSchedule()`.
 - `performanceFeePercent` and `nextEpochPerformanceFeePercent` on
   `TrancheData` (so on every `getPoolOverview` tranche and every portfolio
   position tranche), `PoolTranche`, `StrategyTranche` and `UserRequest`;
   `performanceFeePercent` on `UserRequestEvent`. One schedule read per call
-  (`getPositions` reads it once for the positions and the summary).
+  (`getPositions` reads it once, in parallel with the pools, for the
+  positions and the summary).
 - Optional third parameter `feeSchedule` on `DataService.getPoolOverview` and
-  fourth on `Portfolio.getPortfolioSummary`, to pass a schedule already read.
+  fourth on `Portfolio.getPortfolioSummary` (a schedule or its pending read);
+  optional clock parameters `nowMs` on the `DataService` (4th) and
+  `KSULocking` (3rd) constructors, default `Date.now`.
 - `BestTranche.netApy`; optional `InterestSlice.feePercent`.
 
 ### Changed
@@ -104,10 +131,10 @@ Never the old global fee.
   the gross and the net order can differ — and fail closed (`null`) when a
   tranche that counts has no usable fee. `pickHighestYieldTranche` now ranks
   by the net rate.
-- `Portfolio.calculateWeeklyProtocolFees` and
-  `Locking.calculateUserLockProjectedProtocolFeeRewards` charge each tranche's
-  interest at its own fee for the current epoch. `calculateWeeklyProtocolFees`
-  no longer reads `systemVariables.performanceFee`.
+- `Portfolio.calculateWeeklyProtocolFees` charges each tranche's interest at
+  its own CURRENT fee, and no longer reads `systemVariables.performanceFee`.
+  `Locking.calculateUserLockProjectedProtocolFeeRewards` charges each
+  tranche's projected interest at its own NEXT-epoch fee.
 - `getPoolTranches` and the locking projection run their independent reads in
   parallel.
 

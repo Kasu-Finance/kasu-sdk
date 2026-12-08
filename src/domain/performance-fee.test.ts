@@ -1,12 +1,15 @@
 import { PoolOverview, TrancheData } from '../services/DataService/types';
 
 import {
+    checkPerformanceFeeSchedule,
     feePercentOf,
+    isNextEpochFeeFresh,
     isScheduleCurrentFor,
     offerFeePercentOf,
     pendingPerformanceFeeChange,
-    PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS,
+    PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS,
     PerformanceFeeSchedule,
+    performanceFeeScheduleForEpoch,
     resolvePerformanceFee,
     tranchePerformanceFee,
     unknownPerformanceFeeSchedule,
@@ -279,20 +282,16 @@ describe('resolvePerformanceFee — more orderings', () => {
     });
 });
 
-describe('isScheduleCurrentFor — the subgraph has indexed up to the epoch start (less the grace)', () => {
+describe('isScheduleCurrentFor — the subgraph has indexed up to the epoch start (no grace)', () => {
     const START = 1_800_000_000;
     const at = (asOfTimestamp?: number): PerformanceFeeSchedule =>
         schedule(asOfTimestamp === undefined ? {} : { asOfTimestamp });
-    const edge = START - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS;
 
-    it('exactly at the grace edge → current', () => {
-        expect(isScheduleCurrentFor(at(edge), START)).toBe(true);
+    it('exactly at the epoch start → current', () => {
+        expect(isScheduleCurrentFor(at(START), START)).toBe(true);
     });
-    it('1 s inside the grace → current', () => {
-        expect(isScheduleCurrentFor(at(edge + 1), START)).toBe(true);
-    });
-    it('1 s outside the grace → NOT current', () => {
-        expect(isScheduleCurrentFor(at(edge - 1), START)).toBe(false);
+    it('1 s before the epoch start → NOT current', () => {
+        expect(isScheduleCurrentFor(at(START - 1), START)).toBe(false);
     });
     it('past the epoch start → current', () => {
         expect(isScheduleCurrentFor(at(START + 86_400), START)).toBe(true);
@@ -303,8 +302,93 @@ describe('isScheduleCurrentFor — the subgraph has indexed up to the epoch star
         expect(isScheduleCurrentFor(at(START), NaN)).toBe(false);
         expect(isScheduleCurrentFor(at(START), 0)).toBe(false);
     });
-    it('the grace is one hour', () => {
-        expect(PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS).toBe(3600);
+
+    it('a change in the last hour of E−1, subgraph 20 min behind at start(E) + 30 s → fees unknown', () => {
+        // Scheduled at start(E) − 600 s for E; the subgraph has indexed only
+        // up to (start(E) + 30 s) − 1200 s, so it has not seen the change.
+        const now = START + 30;
+        const lagging = schedule({ asOfTimestamp: now - 1200 });
+        const checked = checkPerformanceFeeSchedule(lagging, CURRENT, START, now);
+        expect(checked.unknownReason).toBe('stale');
+        const fees = tranchePerformanceFee(checked, POOL, JUNIOR, CURRENT);
+        expect(fees.currentPercent).toBeNaN();
+        expect(fees.nextPercent).toBeNaN();
+        expect(fees.unknownReason).toBe('stale');
+    });
+});
+
+describe('isNextEpochFeeFresh — the next-epoch fee is never final', () => {
+    const AS_OF = 1_800_000_000;
+    const s = schedule({ asOfTimestamp: AS_OF });
+    const MAX = PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS;
+
+    it('the limit is one hour', () => {
+        expect(MAX).toBe(3600);
+    });
+    it('exactly at the limit → fresh; 1 s past it → not', () => {
+        expect(isNextEpochFeeFresh(s, AS_OF + MAX)).toBe(true);
+        expect(isNextEpochFeeFresh(s, AS_OF + MAX + 1)).toBe(false);
+    });
+    it('a clock behind the subgraph → fresh; no asOfTimestamp or no clock → not', () => {
+        expect(isNextEpochFeeFresh(s, AS_OF - 10)).toBe(true);
+        expect(isNextEpochFeeFresh(schedule(), AS_OF)).toBe(false);
+        expect(isNextEpochFeeFresh(s, NaN)).toBe(false);
+    });
+
+    it('an old schedule keeps the CURRENT fee and makes the NEXT one unknown', () => {
+        const old = schedule({
+            asOfTimestamp: AS_OF,
+            tranche: [set(JUNIOR, 100, 20), set(JUNIOR, CURRENT + 1, 25)],
+        });
+        const checked = checkPerformanceFeeSchedule(old, CURRENT, AS_OF - 100, AS_OF + MAX + 1);
+        expect(checked.nextEpochFeeFresh).toBe(false);
+        const fees = tranchePerformanceFee(checked, POOL, JUNIOR, CURRENT);
+        expect(fees.currentPercent).toBe(20);
+        expect(fees.nextPercent).toBeNaN();
+        expect(fees.unknownReason).toBe('stale');
+        const fresh = checkPerformanceFeeSchedule(old, CURRENT, AS_OF - 100, AS_OF + 60);
+        expect(tranchePerformanceFee(fresh, POOL, JUNIOR, CURRENT)).toEqual({
+            epoch: CURRENT,
+            currentPercent: 20,
+            nextPercent: 25,
+        });
+    });
+});
+
+describe('performanceFeeScheduleForEpoch — only a schedule checked for the epoch is used', () => {
+    const START = 1_800_000_000;
+    const read = schedule({ asOfTimestamp: START + 60, tranche: [set(JUNIOR, 100, 20)] });
+
+    it('checked for E, used for E → the schedule', () => {
+        const checked = checkPerformanceFeeSchedule(read, CURRENT, START, START + 60);
+        expect(performanceFeeScheduleForEpoch(checked, CURRENT)).toBe(checked);
+    });
+    it('checked for E, used for E + 1 → unknown (unchecked)', () => {
+        const checked = checkPerformanceFeeSchedule(read, CURRENT, START, START + 60);
+        const used = performanceFeeScheduleForEpoch(checked, CURRENT + 1);
+        expect(used.unknownReason).toBe('unchecked');
+        expect(fee(used, JUNIOR, CURRENT + 1)).toBeNaN();
+    });
+    it('untagged (a raw read) → unknown (unchecked)', () => {
+        const used = performanceFeeScheduleForEpoch(read, CURRENT);
+        expect(used.unknownReason).toBe('unchecked');
+        expect(tranchePerformanceFee(used, POOL, JUNIOR, CURRENT).unknownReason).toBe(
+            'unchecked',
+        );
+        expect(performanceFeeScheduleForEpoch(undefined, CURRENT).unknownReason).toBe(
+            'unchecked',
+        );
+    });
+    it('the unknown reason for a base fee the subgraph could not derive', () => {
+        const noBase = checkPerformanceFeeSchedule(
+            schedule({ asOfTimestamp: START + 60, baseFeeKnown: false }),
+            CURRENT,
+            START,
+            START + 60,
+        );
+        expect(tranchePerformanceFee(noBase, POOL, MEZZ, CURRENT).unknownReason).toBe(
+            'base-fee-unknown',
+        );
     });
 });
 
