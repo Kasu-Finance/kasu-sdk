@@ -21,7 +21,7 @@ import { MAX_ADDITIONAL_LOYALTY_LEVELS } from '../../domain/loyalty';
 import { tranchePerformanceFee } from '../../domain/performance-fee';
 import { epochRateToApy, EPOCHS_IN_YEAR } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
-import { ChainClock } from '../chain-clock';
+import { ChainClock, defaultMonotonicMs } from '../chain-clock';
 import { fetchCurrentPerformanceFeeSchedule } from '../DataService/performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
@@ -77,12 +77,14 @@ export class KSULocking {
     private readonly _provider: Provider | undefined;
     /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
     private readonly _epochStarts = new Map<number, Promise<number>>();
-    /** Local clock + the chain's offset, for the fee freshness checks. */
+    /** The chain's time, advanced monotonically, for the fee checks. */
     private readonly _chainClock: ChainClock;
+    /** `performance.now()` when available, else the wall clock (`nowMs`). */
+    private _monotonicMs: () => number;
 
     /**
-     * @param nowMs - the LOCAL clock the fee checks start from; `Date.now`
-     * unless injected (tests). It is anchored to the chain (`ChainClock`).
+     * @param nowMs - the wall clock, `Date.now` unless injected (tests). The
+     * fee checks use the chain's latest block time instead (`ChainClock`).
      */
     constructor(
         private _kasuConfig: SdkConfig,
@@ -92,12 +94,14 @@ export class KSULocking {
         this._provider = Signer.isSigner(signerOrProvider)
             ? signerOrProvider.provider
             : signerOrProvider;
+        this._monotonicMs = defaultMonotonicMs(() => this._nowMs());
         this._chainClock = new ChainClock(
             async () => {
                 if (!this._provider) throw new Error('no provider');
-                return (await this._provider.getBlock('latest')).timestamp;
+                const block = await this._provider.getBlock('latest');
+                return block.timestamp;
             },
-            () => this._nowMs(),
+            () => this._monotonicMs(),
         );
         this._isLiteDeployment = _kasuConfig.isLiteDeployment;
 

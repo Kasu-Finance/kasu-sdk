@@ -66,20 +66,29 @@ every fee field is `NaN` (see "When the schedule is unreadable or stale").
 - **Fees only for the current epoch.** Every read that resolves fees for an
   `epochId` (`getPoolOverview`, `getPoolTranches`, `getUserRequests`,
   `getPortfolioSummary`, the locking projection) gives them only when that
-  epoch IS the current one by the clock: `start − 300 s ≤ now < start +
-  EPOCH_DURATION_SECONDS + 300 s` (`isCurrentEpochByClock`). For a past,
-  future or sentinel epoch — e.g. `getUserRequests(address, '0')` — the data
-  is returned with every fee `NaN` (`unknownReason: 'not-current-epoch'`),
-  never the fees of the wrong epoch. Every SDK facade passes the current
-  epoch.
+  epoch IS the current one by the clock:
+  `start − 300 s ≤ now < start + EPOCH_DURATION_SECONDS − 30 s`
+  (`isCurrentEpochByClock`, `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`). The
+  end fails CLOSED: for the last 30 s of an epoch no fee is given, and a
+  caller still holding the previous epoch after a boundary gets none —
+  never the ended epoch's fee while the chain is already in the next. For a
+  past, future or sentinel epoch — e.g. `getUserRequests(address, '0')` — the
+  data is returned with every fee `NaN` (`unknownReason:
+  'not-current-epoch'`), never the fees of the wrong epoch. Every SDK facade
+  passes the current epoch.
 - **A clock anchored to the chain.** Every freshness and current-epoch
-  decision uses the local clock PLUS the offset `chainTime − localTime`, taken
-  from the provider's latest block (`ChainClock`): read on first need,
-  refreshed at most every 10 minutes per service instance (one
-  `getBlock('latest')`), the pending read shared. A failed read is not kept:
-  that call falls back to the local clock (the ±300 s skew and 3600 s age
-  bounds still apply), and the next call reads again. A browser or phone
-  clock hours off therefore no longer makes every offered rate unknown.
+  decision uses the provider's LATEST BLOCK time, advanced by a monotonic
+  clock (`performance.now()` where the runtime has it, else the wall clock)
+  — not the device clock, which can be hours off:
+  - read on first need and refreshed at most every 10 minutes per service
+    instance (one `getBlock('latest')`), the pending read shared;
+  - a refresh never discards the last good anchor: it is served until the
+    new read resolves; a failed refresh is retried no sooner than 30 s later;
+  - with NO good read yet, the time is unknown and every fee is `NaN`
+    (`unknownReason: 'clock-unavailable'`); the next call reads again. The
+    device clock is never used for the current-epoch decision.
+  - Freshness therefore trusts the RPC's latest block time: an RPC that has
+    stalled together with a stalled subgraph cannot be detected.
 
 ### When the schedule is unreadable or stale
 
@@ -122,12 +131,14 @@ epoch gives unknown fees (`unchecked`). Never the old global fee.
   `isScheduleCurrentFor`, `isNextEpochFeeFresh`,
   `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (3600),
   `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300), `isCurrentEpochByClock`,
+  `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS` (30),
   `EPOCH_DURATION_SECONDS` (604 800, `SystemVariables.epochDuration()`),
   `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`,
   `unknownPerformanceFeeSchedule`; types `PerformanceFeeSchedule` (with
   `asOfBlock`, `asOfTimestamp`, `checkedForEpoch`, `nextEpochFeeFresh`,
   `unknownReason`), `PerformanceFeeUnknownReason` (`'unreadable' | 'stale' |
-  'unchecked' | 'not-current-epoch' | 'base-fee-unknown' | 'invalid'`),
+  'unchecked' | 'not-current-epoch' | 'clock-unavailable' |
+  'base-fee-unknown' | 'invalid'`),
   `GlobalPerformanceFeeCheckpoint`, `ScopedPerformanceFeeCheckpoint`,
   `TranchePerformanceFee` (`{ epoch, currentPercent, nextPercent,
   unknownReason? }`), `PendingPerformanceFeeChange`.

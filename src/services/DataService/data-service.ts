@@ -19,7 +19,7 @@ import {
 import { poolTvl, PoolTvlHistoryEntry } from '../../domain/pool-tvl';
 import { epochRateToApy } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
-import { ChainClock } from '../chain-clock';
+import { ChainClock, defaultMonotonicMs } from '../chain-clock';
 import { getSystemVariablesQuery } from '../Locking/queries';
 import { SystemVariables } from '../Locking/types';
 import { epochNumberOf, filterArray, isEmptyHistoryError } from '../shared';
@@ -114,8 +114,10 @@ export class DataService {
     private readonly _provider: Provider | undefined;
     /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
     private readonly _epochStarts = new Map<number, Promise<number>>();
-    /** Local clock + the chain's offset, for the fee freshness checks. */
+    /** The chain's time, advanced monotonically, for the fee checks. */
     private readonly _chainClock: ChainClock;
+    /** `performance.now()` when available, else the wall clock (`nowMs`). */
+    private _monotonicMs: () => number;
     /** Immutable past-block reads, kept for the life of this instance. */
     private readonly _tvlHistoryCache = new PastBlockCache();
 
@@ -128,9 +130,10 @@ export class DataService {
      * node refuses old blocks.
      */
     /**
-     * @param nowMs - the LOCAL clock the fee checks start from; `Date.now`
-     * unless injected (tests). It is anchored to the chain: the offset to the
-     * latest block's time is read at most every 10 minutes (`ChainClock`).
+     * @param nowMs - the wall clock, `Date.now` unless injected (tests). The
+     * fee checks do NOT trust it: they use the chain's latest block time,
+     * advanced by `performance.now()` (or this clock where that is missing),
+     * re-read at most every 10 minutes (`ChainClock`).
      */
     constructor(
         private _kasuConfig: SdkConfig,
@@ -141,12 +144,14 @@ export class DataService {
         this._provider = Signer.isSigner(signerOrProvider)
             ? signerOrProvider.provider
             : signerOrProvider;
+        this._monotonicMs = defaultMonotonicMs(() => this._nowMs());
         this._chainClock = new ChainClock(
             async () => {
                 if (!this._provider) throw new Error('no provider');
-                return (await this._provider.getBlock('latest')).timestamp;
+                const block = await this._provider.getBlock('latest');
+                return block.timestamp;
             },
-            () => this._nowMs(),
+            () => this._monotonicMs(),
         );
         this._externalTvlAbi = KasuPoolExternalTVLAbi__factory.connect(
             _kasuConfig.contracts.ExternalTVL,

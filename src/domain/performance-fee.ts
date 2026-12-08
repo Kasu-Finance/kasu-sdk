@@ -124,7 +124,10 @@ export interface PerformanceFeeSchedule {
  *   `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`;
  * - `unchecked` — a schedule passed in was not checked for this epoch;
  * - `not-current-epoch` — the epoch asked for is not the current one by the
- *   clock (a past, future or sentinel epoch such as `'0'`);
+ *   clock (a past, future or sentinel epoch such as `'0'`, or the last 30 s
+ *   of an epoch);
+ * - `clock-unavailable` — the chain's time has never been read successfully,
+ *   and the device clock is not trusted for the current epoch;
  * - `base-fee-unknown` — the resolution needed the base fee and the subgraph
  *   could not derive it;
  * - `invalid` — a fee outside 0..100, or an ambiguous schedule.
@@ -134,6 +137,7 @@ export type PerformanceFeeUnknownReason =
     | 'stale'
     | 'unchecked'
     | 'not-current-epoch'
+    | 'clock-unavailable'
     | 'base-fee-unknown'
     | 'invalid';
 
@@ -244,16 +248,31 @@ export function unknownPerformanceFeeSchedule(
 export const EPOCH_DURATION_SECONDS = SECONDS_PER_WEEK;
 
 /**
+ * Seconds at the END of every epoch during which no epoch counts as current
+ * (`isCurrentEpochByClock`): the chain-anchored clock runs a few seconds
+ * behind real time, so the end of an epoch fails closed — fees are unknown
+ * for its last 30 s — rather than give the ending epoch's fee once the chain
+ * is already in the next one.
+ */
+export const PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS = 30;
+
+/**
  * Is the epoch that starts at `epochStartTimestamp` the CURRENT one by the
  * clock?
  *
  * ```
- * start − skew ≤ nowSeconds < start + EPOCH_DURATION_SECONDS + skew
+ * start − PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS ≤ nowSeconds
+ *   < start + EPOCH_DURATION_SECONDS − PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS
  * ```
  *
- * (skew = `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`). A past, future or
- * sentinel epoch (e.g. `'0'`) is not current, so a read given one returns
- * no fees rather than the fees of the wrong epoch.
+ * The lower bound may be early: the epoch-start indexing rule
+ * (`isScheduleCurrentFor`) already refuses a schedule the subgraph has not
+ * indexed up to the start. The upper bound is never late: a caller still
+ * holding the previous epoch after a boundary gets no fees, not the old
+ * epoch's. A past, future or sentinel epoch (e.g. `'0'`) is not current, so
+ * a read given one returns no fees rather than the fees of the wrong epoch.
+ * A non-finite clock (`ChainClock` before any successful read) is never
+ * current.
  */
 export function isCurrentEpochByClock(
     epochStartTimestamp: number,
@@ -263,16 +282,21 @@ export function isCurrentEpochByClock(
         return false;
     }
     if (!Number.isFinite(nowSeconds)) return false;
-    const skew = PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS;
     return (
-        nowSeconds >= epochStartTimestamp - skew &&
-        nowSeconds < epochStartTimestamp + EPOCH_DURATION_SECONDS + skew
+        nowSeconds >=
+            epochStartTimestamp - PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS &&
+        nowSeconds <
+            epochStartTimestamp +
+                EPOCH_DURATION_SECONDS -
+                PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS
     );
 }
 
 /**
  * The schedule to resolve `currentEpoch`'s fees with, tagged with the epoch
  * and the freshness of its next-epoch fees:
+ * - no usable clock (`nowSeconds` not finite — the chain's time could not be
+ *   read yet) → the unknown schedule (`clock-unavailable`);
  * - `currentEpoch` not the current epoch by the clock
  *   (`isCurrentEpochByClock`) → the unknown schedule (`not-current-epoch`);
  * - the subgraph not indexed up to the epoch start (`isScheduleCurrentFor`)
@@ -288,6 +312,9 @@ export function checkPerformanceFeeSchedule(
     epochStartTimestamp: number,
     nowSeconds: number,
 ): PerformanceFeeSchedule {
+    if (!Number.isFinite(nowSeconds)) {
+        return unknownPerformanceFeeSchedule('clock-unavailable', currentEpoch);
+    }
     if (!isCurrentEpochByClock(epochStartTimestamp, nowSeconds)) {
         return unknownPerformanceFeeSchedule('not-current-epoch', currentEpoch);
     }

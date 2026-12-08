@@ -9,6 +9,7 @@ import {
     isScheduleCurrentFor,
     offerFeePercentOf,
     pendingPerformanceFeeChange,
+    PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS,
     PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS,
     PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS,
     PerformanceFeeSchedule,
@@ -364,12 +365,40 @@ describe('isCurrentEpochByClock — fees only for the epoch the clock is in', ()
     it('exactly at the start → current', () => {
         expect(isCurrentEpochByClock(START, START)).toBe(true);
     });
-    it('the last second of the epoch → current', () => {
-        expect(isCurrentEpochByClock(START, START + EPOCH_DURATION_SECONDS - 1)).toBe(true);
+    const END = START + EPOCH_DURATION_SECONDS;
+    const MARGIN = PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS;
+
+    it('the end margin is 30 s', () => {
+        expect(MARGIN).toBe(30);
     });
-    it('within the skew after the end → current; at end + skew → NOT current', () => {
-        expect(isCurrentEpochByClock(START, START + EPOCH_DURATION_SECONDS + SKEW - 1)).toBe(true);
-        expect(isCurrentEpochByClock(START, START + EPOCH_DURATION_SECONDS + SKEW)).toBe(false);
+    it('end − 31 → current; end − 30 and end − 29 → NOT current (fails closed)', () => {
+        expect(isCurrentEpochByClock(START, END - 31)).toBe(true);
+        expect(isCurrentEpochByClock(START, END - 30)).toBe(false);
+        expect(isCurrentEpochByClock(START, END - 29)).toBe(false);
+    });
+    it.each([1, 120, 299])(
+        'the PREVIOUS epoch passed %i s after the boundary → not-current-epoch',
+        (after) => {
+            const now = END + after;
+            expect(isCurrentEpochByClock(START, now)).toBe(false);
+            const read = schedule({ asOfTimestamp: now - 1, tranche: [set(JUNIOR, 100, 20)] });
+            const checked = checkPerformanceFeeSchedule(read, CURRENT, START, now);
+            expect(checked.unknownReason).toBe('not-current-epoch');
+            expect(tranchePerformanceFee(checked, POOL, JUNIOR, CURRENT).currentPercent).toBeNaN();
+        },
+    );
+    it('the NEXT epoch passed just before its boundary → stale (subgraph not past its start)', () => {
+        const now = END - 10;
+        const read = schedule({ asOfTimestamp: now - 60, tranche: [set(JUNIOR, 100, 20)] });
+        const checked = checkPerformanceFeeSchedule(read, CURRENT + 1, END, now);
+        expect(checked.unknownReason).toBe('stale');
+        expect(tranchePerformanceFee(checked, POOL, JUNIOR, CURRENT + 1).currentPercent).toBeNaN();
+    });
+    it('no usable clock → clock-unavailable', () => {
+        const read = schedule({ asOfTimestamp: START + 60 });
+        expect(checkPerformanceFeeSchedule(read, CURRENT, START, NaN).unknownReason).toBe(
+            'clock-unavailable',
+        );
     });
     it('within the skew before the start → current; further → NOT current', () => {
         expect(isCurrentEpochByClock(START, START - SKEW)).toBe(true);

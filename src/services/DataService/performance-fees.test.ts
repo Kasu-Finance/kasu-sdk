@@ -385,12 +385,15 @@ function service(answer: (document: string) => unknown): {
         _systemVariablesAbi: unknown;
         _provider: unknown;
         _nowMs: unknown;
+        _monotonicMs: unknown;
         getOffChainTvl: unknown;
     };
     internals._graph = { request };
     internals._systemVariablesAbi = { epochStartTimestamp: epochStartReads };
     internals._provider = { getBlock: blockReads };
     internals._nowMs = (): number => localNow * 1000;
+    // The monotonic source the chain clock advances by: the device clock here.
+    internals._monotonicMs = (): number => localNow * 1000;
     internals.getOffChainTvl = (): Promise<Map<string, string>> =>
         Promise.resolve(new Map());
     return { data, request };
@@ -673,23 +676,42 @@ describe('the chain-anchored clock (DataService)', () => {
         expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBe(20);
     });
 
-    it('a failed latest-block read → the local clock is used for that call', async () => {
-        localNow = DEFAULT_NOW - 7200; // 2 h behind: fresh only if anchored
+    const latestReads = (): number =>
+        blockReads.mock.calls.filter(([block]) => block === 'latest').length;
+
+    it('a failed FIRST read → every fee NaN (clock-unavailable), never the device clock; the next call recovers', async () => {
         const { data } = service(overviewAnswer(SCHEDULE_PENDING));
         blockReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
+        const schedule = await data.getCurrentPerformanceFeeSchedule('120');
+        expect(schedule.unknownReason).toBe('clock-unavailable');
         const [pool] = await data.getPoolOverview('120');
-        // Local clock 2 h behind the subgraph's block: beyond the skew bound.
-        expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBeNaN();
-        // The failure was not kept: the next call reads the chain again.
+        expect(pool.tranches[0].performanceFeePercent).toBe(10);
+        expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBe(20);
+    });
+
+    it('a good anchor, then a failed refresh → the good anchor is kept (device clock jumped 2 h)', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        await data.getPoolOverview('120');
+        blockReads.mockClear();
+        // 10 minutes pass on the monotonic clock; the chain agrees.
+        localNow += 600;
+        chainNow += 600;
+        blockReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
+        const [pool] = await data.getPoolOverview('120');
+        expect(latestReads()).toBe(1);
+        expect(pool.tranches[0].performanceFeePercent).toBe(10);
+        // The device's WALL clock jumps 2 h; the anchored time does not.
+        (data as unknown as { _nowMs: unknown })._nowMs = (): number =>
+            (localNow + 7200) * 1000;
         const [again] = await data.getPoolOverview('120');
         expect(again.tranches[0].nextEpochPerformanceFeePercent).toBe(20);
+        // Inside the 30 s retry floor: no new read.
+        expect(latestReads()).toBe(1);
     });
 
     it('the offset is read once, and refreshed after 10 minutes — not before', async () => {
         const { data } = service(overviewAnswer(SCHEDULE_PENDING));
         blockReads.mockClear();
-        const latestReads = (): number =>
-            blockReads.mock.calls.filter(([block]) => block === 'latest').length;
         await data.getPoolOverview('120');
         await data.getPoolOverview('120');
         expect(latestReads()).toBe(1);
