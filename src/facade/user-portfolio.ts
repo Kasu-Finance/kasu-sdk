@@ -41,8 +41,18 @@ export class PortfolioFacade {
     ): Promise<UserPositions> {
         const currentEpoch = await this._userLending.getCurrentEpoch();
 
-        const poolOverviews =
-            await this._dataService.getPoolOverview(currentEpoch);
+        // One schedule read for the positions and the summary. Never
+        // rejects: fee fields are NaN when it is unreadable or stale.
+        const feeSchedule =
+            await this._dataService.getCurrentPerformanceFeeSchedule(
+                currentEpoch,
+            );
+
+        const poolOverviews = await this._dataService.getPoolOverview(
+            currentEpoch,
+            undefined,
+            feeSchedule,
+        );
 
         const pools = await this._portfolio.getPortfolioLendingData(
             userAddress,
@@ -55,6 +65,7 @@ export class PortfolioFacade {
             userAddress,
             pools,
             currentEpoch,
+            feeSchedule,
         );
 
         return { pools, summary };

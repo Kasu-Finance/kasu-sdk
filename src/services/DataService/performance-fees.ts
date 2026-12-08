@@ -2,8 +2,10 @@ import { gql } from 'graphql-request';
 
 import {
     GlobalPerformanceFeeCheckpoint,
+    isScheduleCurrentFor,
     PerformanceFeeSchedule,
     ScopedPerformanceFeeCheckpoint,
+    unknownPerformanceFeeSchedule,
 } from '../../domain/performance-fee';
 
 /**
@@ -50,6 +52,12 @@ const CHECKPOINT_FIELDS = 'id address fee isFeeSet startEpoch';
 /** The first request: the base fee and the first page of every scope. */
 export const performanceFeeScheduleQuery = gql`
     query getPerformanceFeeSchedule($first: Int!) {
+        _meta {
+            block {
+                number
+                timestamp
+            }
+        }
         systemVariables(id: "SYSTEM_VARIABLES") {
             basePerformanceFee
             basePerformanceFeeKnown
@@ -100,6 +108,12 @@ export const performanceFeeCheckpointsPageQuery = gql`
 `;
 
 interface FirstPageResult {
+    _meta?: {
+        block?: {
+            number?: number | string | null;
+            timestamp?: number | string | null;
+        } | null;
+    } | null;
     systemVariables: SystemVariablesRow | null;
     global: CheckpointRow[];
     pool: CheckpointRow[];
@@ -180,11 +194,56 @@ export async function fetchPerformanceFeeSchedule(
         readRest(request, 'Tranche', first.tranche),
     ]);
     const base = first.systemVariables;
-    return {
+    const schedule: PerformanceFeeSchedule = {
         baseFeePercent: base ? feeOf(base.basePerformanceFee) : NaN,
         baseFeeKnown: base?.basePerformanceFeeKnown === true,
         global: globalRows.map(global),
         pool: poolRows.map(scoped),
         tranche: trancheRows.map(scoped),
     };
+    const asOfBlock = safeInteger(first._meta?.block?.number);
+    const asOfTimestamp = safeInteger(first._meta?.block?.timestamp);
+    if (asOfBlock !== undefined) schedule.asOfBlock = asOfBlock;
+    if (asOfTimestamp !== undefined) schedule.asOfTimestamp = asOfTimestamp;
+    return schedule;
+}
+
+function safeInteger(raw: unknown): number | undefined {
+    if (raw === null || raw === undefined || raw === '') return undefined;
+    const value = Number(raw);
+    return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+/**
+ * The schedule to resolve the CURRENT epoch's fees with, for a read that
+ * carries the fee only as a field. NEVER rejects: when the schedule or the
+ * epoch start cannot be read, or the subgraph has not indexed up to the
+ * start of the current epoch (`isScheduleCurrentFor`), it is the unknown
+ * schedule — every fee `NaN`, never the old global fee — and the rest of
+ * the read goes on.
+ *
+ * @param epochStartTimestamp reads `SystemVariables.epochStartTimestamp`
+ *   of the current epoch (unix seconds); it runs alongside the schedule.
+ */
+export async function fetchCurrentPerformanceFeeSchedule(
+    request: PerformanceFeeGraphRequest,
+    epochStartTimestamp: () => Promise<number>,
+): Promise<PerformanceFeeSchedule> {
+    try {
+        const [schedule, epochStart] = await Promise.all([
+            fetchPerformanceFeeSchedule(request),
+            epochStartTimestamp(),
+        ]);
+        if (isScheduleCurrentFor(schedule, epochStart)) return schedule;
+        console.warn(
+            'performance fee schedule is behind the current epoch; fees are unknown',
+            { asOfTimestamp: schedule.asOfTimestamp, epochStart },
+        );
+    } catch (error) {
+        console.warn(
+            'performance fee schedule could not be read; fees are unknown',
+            error,
+        );
+    }
+    return unknownPerformanceFeeSchedule();
 }

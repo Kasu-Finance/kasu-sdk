@@ -1,4 +1,4 @@
-import { providers } from 'ethers';
+import { BigNumber, providers } from 'ethers';
 
 import { deriveRequestState } from '../../domain/requests';
 import { CHAIN_CONFIGS } from '../../facade/chain-configs';
@@ -221,10 +221,15 @@ function harness(answer: (document: string) => unknown): {
     const internals = lending as unknown as {
         _graph: unknown;
         _clearingCoordinatorAbi: unknown;
-        _dataService: { _graph: unknown };
+        _dataService: { _graph: unknown; _systemVariablesAbi: unknown };
     };
     internals._graph = { request };
     internals._dataService._graph = { request };
+    // Epoch 10 started at EPOCH_10_START; the subgraph is indexed past it.
+    internals._dataService._systemVariablesAbi = {
+        epochStartTimestamp: (): Promise<BigNumber> =>
+            Promise.resolve(BigNumber.from(EPOCH_10_START)),
+    };
     internals._clearingCoordinatorAbi = {
         isLendingPoolClearingPending: (): Promise<boolean> =>
             Promise.resolve(false),
@@ -232,11 +237,23 @@ function harness(answer: (document: string) => unknown): {
     return { lending, request };
 }
 
+const EPOCH_10_START = 1_800_000_000;
+
 async function userRequests(
     ...requests: SubgraphRequest[]
 ): Promise<UserRequest[]> {
+    return await userRequestsWithFees(FEE_SCHEDULE, ...requests);
+}
+
+async function userRequestsWithFees(
+    feeSchedule: unknown,
+    ...requests: SubgraphRequest[]
+): Promise<UserRequest[]> {
     const { lending } = harness((document) => {
-        if (document === performanceFeeScheduleQuery) return FEE_SCHEDULE;
+        if (document === performanceFeeScheduleQuery) {
+            if (feeSchedule instanceof Error) throw feeSchedule;
+            return feeSchedule;
+        }
         if (document !== userRequestsQuery) throw new Error('unexpected query');
         // The SDK must not depend on the fixture surviving the call.
         return structuredClone({ userRequests: requests });
@@ -249,6 +266,7 @@ async function userRequests(
  * one after the current epoch (10) the requests are read in.
  */
 const FEE_SCHEDULE = {
+    _meta: { block: { number: 1, timestamp: EPOCH_10_START + 60 } },
     systemVariables: {
         basePerformanceFee: '10',
         basePerformanceFeeKnown: true,
@@ -272,6 +290,22 @@ describe('UserLending.getUserRequests — the tranche performance fee', () => {
         expect(deposit.performanceFeePercent).toBe(10);
         expect(deposit.nextEpochPerformanceFeePercent).toBe(20);
         expect(deposit.events.map((e) => e.performanceFeePercent)).toEqual([10]);
+    });
+
+    it('a failed schedule read keeps the requests; every fee is NaN', async () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+            const [deposit] = await userRequestsWithFees(
+                new Error('down'),
+                FIXED_TERM_DEPOSIT,
+            );
+            expect(deposit.requestedAmount).toBe('2000');
+            expect(deposit.performanceFeePercent).toBeNaN();
+            expect(deposit.nextEpochPerformanceFeePercent).toBeNaN();
+            expect(deposit.events[0].performanceFeePercent).toBeNaN();
+        } finally {
+            warn.mockRestore();
+        }
     });
 });
 

@@ -66,12 +66,17 @@ export function apyToEpochRate(apy: number): number {
  *
  * ⚠️ UNITS — the one thing that must not be got wrong.
  * `feePercent` is a PERCENTAGE IN 0..100, **not** a 0..1 fraction. Take it
- * from the tranche being netted: `tranche.performanceFeePercent` on every
- * tranche the SDK hands out (`getPoolOverview`, `kasu.strategies`, portfolio
- * positions, user requests), resolved per pool and tranche for the current
- * epoch (`resolvePerformanceFee`). Fees can differ per tranche, so never net
- * one tranche with another's fee or with the deprecated global
- * `getPerformanceFee()`. `10` means **ten percent**. It is NOT `0.10`.
+ * from the tranche being netted — every tranche the SDK hands out
+ * (`getPoolOverview`, `kasu.strategies`, portfolio positions, user requests)
+ * carries two, resolved per pool and tranche (`resolvePerformanceFee`):
+ * - held now → `tranche.performanceFeePercent` (current epoch): interest on
+ *   a balance already lent;
+ * - offered → `tranche.nextEpochPerformanceFeePercent`: a forward rate for
+ *   money not yet lent, which earns from the next epoch, where every fee
+ *   change starts.
+ * Fees can differ per tranche, so never net one tranche with another's fee
+ * or with the deprecated global `getPerformanceFee()`. A `NaN` (or, after
+ * JSON, `null`) fee is unknown. `10` means **ten percent**. It is NOT `0.10`.
  * Treating it as a fraction computes
  * `r · (1 − 10)` = `−9r` and yields a nonsense negative rate that would render
  * as a plausible-looking `-…%`, which is why `feePercent > 100` and
@@ -87,7 +92,8 @@ export function apyToEpochRate(apy: number): number {
  * @param grossApy compounded GROSS APY as a 0..1 fraction (e.g. `0.22` for
  *   22%), exactly as the SDK carries it on `tranche.apy` / `tranche.maxApy`.
  * @param feePercent THIS tranche's performance fee as a percentage, `0..100`
- *   (e.g. `15` for 15%) — `tranche.performanceFeePercent`.
+ *   (e.g. `15` for 15%) — `nextEpochPerformanceFeePercent` for an offered
+ *   rate, `performanceFeePercent` for a balance held now.
  * @returns the net compounded annual rate as a 0..1 fraction, or `NaN` when
  *   either input is outside its domain. Callers render `NaN` as "—".
  */

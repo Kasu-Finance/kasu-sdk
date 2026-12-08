@@ -1,7 +1,9 @@
 import {
+    isScheduleCurrentFor,
     PerformanceFeeSchedule,
     tranchePerformanceFee,
     TranchePerformanceFee,
+    unknownPerformanceFeeSchedule,
 } from '../domain/performance-fee';
 import { PoolTvlHistoryEntry } from '../domain/pool-tvl';
 import { selectVisiblePools } from '../domain/pools';
@@ -324,6 +326,10 @@ export class StrategiesFacade {
      * percent 0..100 (`NaN` = unknown). A change is pending when
      * `nextPercent !== currentPercent`.
      *
+     * Rejects when the schedule or the epoch start cannot be read. When the
+     * subgraph has not indexed up to the start of the current epoch (less one
+     * hour, `isScheduleCurrentFor`), both fees are `NaN`.
+     *
      * ```ts
      * const { currentPercent, nextPercent } =
      *     await kasu.strategies.getTranchePerformanceFee(poolId, trancheId);
@@ -338,8 +344,12 @@ export class StrategiesFacade {
             this._userLending.getCurrentEpoch(),
             this._dataService.getPerformanceFeeSchedule(),
         ]);
+        const epochStart =
+            await this._dataService.getEpochStartTimestamp(epochId);
         return tranchePerformanceFee(
-            schedule,
+            isScheduleCurrentFor(schedule, epochStart)
+                ? schedule
+                : unknownPerformanceFeeSchedule(),
             poolId,
             trancheId,
             epochNumberOf(epochId),

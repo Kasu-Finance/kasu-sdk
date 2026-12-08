@@ -305,7 +305,13 @@ describe('netTrancheApyBounds — each tranche with its own fee (2.20.0)', () =>
         maxApy: string,
         performanceFeePercent: number,
     ): TrancheData =>
-        ({ minApy, maxApy, performanceFeePercent }) as unknown as TrancheData;
+        ({
+            minApy,
+            maxApy,
+            performanceFeePercent,
+            // An offer is netted with the next epoch's fee; no change pending.
+            nextEpochPerformanceFeePercent: performanceFeePercent,
+        }) as unknown as TrancheData;
 
     it('nets each tranche with its own fee, then takes the bounds over the NET values', () => {
         // Junior 20% on 15.0%, Mezzanine 17% on 14.8%, Senior 15% on 14.6%.

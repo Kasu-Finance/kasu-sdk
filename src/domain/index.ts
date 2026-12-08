@@ -35,9 +35,13 @@ export {
 
 export {
     feePercentOf,
+    isScheduleCurrentFor,
+    offerFeePercentOf,
     pendingPerformanceFeeChange,
+    PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS,
     resolvePerformanceFee,
     tranchePerformanceFee,
+    unknownPerformanceFeeSchedule,
 } from './performance-fee';
 export type {
     GlobalPerformanceFeeCheckpoint,

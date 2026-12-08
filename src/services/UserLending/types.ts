@@ -60,12 +60,16 @@ export interface UserRequest {
     /** The request tranche's GROSS base APY (0..1 fraction). */
     apy: string;
     /**
-     * The performance fee of the request's tranche (`trancheId`) in the epoch
-     * the call was made for, percent 0..100 — the fee to net `apy` and
-     * `fixedTermConfig.apy` with (`netEffectiveApy`). `NaN` = unknown.
+     * HELD NOW: the performance fee of the request's tranche (`trancheId`)
+     * in the epoch the call was made for, percent 0..100. `NaN` (`null` after
+     * JSON) = unknown, e.g. when the fee schedule could not be read.
      */
     performanceFeePercent: number;
-    /** That tranche's fee for the next epoch, same units. */
+    /**
+     * OFFERED: that tranche's fee for the next epoch, same units — net `apy`
+     * and `fixedTermConfig.apy` with it for a request still pending (money
+     * not yet lent earns from the next epoch).
+     */
     nextEpochPerformanceFeePercent: number;
     fixedTermConfig:
         | {

@@ -7,32 +7,62 @@ versioning; earlier releases are described in their commit messages.
 
 Per-tranche performance fees. Since the kasu-contracts 2026-11 upgrade the
 performance fee (Kasu's share of gross interest) can differ per pool and per
-tranche, and each change starts at a given epoch. The SDK read one global fee
-everywhere; it now resolves the fee of each tranche, so net rates are right
-the moment fees are set.
+tranche, and each change starts at a given epoch (always `current + 1`). The
+SDK read one global fee everywhere; it now resolves the fee of each tranche,
+so net rates are right the moment fees are set.
 
 **Requires the subgraph versions kasu-base v1.0.15, kasu-xdc v1.0.2 and
 kasu-xdc-usdc v1.0.2 (or later) behind the `prod` tags.** On an older schema
-`getPoolOverview`, `kasu.strategies.*`, `getUserRequests`, the portfolio
-summary and the projected locking fees reject: there is deliberately no
-fallback to the old global fee.
+every fee field is `NaN` (see "When the schedule is unreadable or stale").
+
+### Which fee a figure uses
+
+- **Held now → `performanceFeePercent`** (current epoch): interest on a
+  balance already lent — `weeklyInterest` slices, the weekly protocol fees,
+  the locking projection, portfolio figures.
+- **Offered → `nextEpochPerformanceFeePercent`**: a forward rate for money not
+  yet lent — `netTrancheApyBounds`, `maxNetRateCeiling`,
+  `pickHighestYieldTranche` (its ranking and `netApy`) — because a deposit
+  made now earns from the next epoch, where every change starts.
+- A late clearing charges the fee of the epoch it CLEARS, so right after a
+  change a weekly projection can be one epoch's fee off.
 
 ### What consumers must change
 
-- Net a tranche's rate with **its own fee**: read
-  `tranche.performanceFeePercent` (percent, 0..100, current epoch) instead of
+- Net each rate with that tranche's own fee, by the rule above, instead of
   `getPerformanceFee()` / `kasu.strategies.getPerformanceFeePercent()`. A
-  fixed-term option or lock is netted with its parent tranche's fee. `NaN`
-  means unknown: render "no rate".
+  fixed-term option or lock uses its parent tranche's fee. `NaN` (`null` after
+  JSON) means unknown: render "no rate".
 - Show a pending change when `nextEpochPerformanceFeePercent` differs from
   `performanceFeePercent`.
-- `netTrancheApyBounds(tranches)`, `maxNetRateCeiling(pools)`,
-  `pickHighestYieldTranche(pools)`: drop the fee argument. Passing it still
-  compiles, but it is used only for a tranche without its own fee.
-- `weeklyInterest`: set `feePercent` on each `InterestSlice` (the slice's
-  tranche fee) and call `weeklyInterest(slices)`.
+- `netTrancheApyBounds(tranches)`, `maxNetRateCeiling(pools)`: drop the fee
+  argument. Passing it still compiles, but it is used only for a tranche
+  whose fee field is ABSENT; a present `null` / `NaN` stays unknown.
+- `weeklyInterest`: set `feePercent` on each `InterestSlice`
+  (`tranche.performanceFeePercent`) and call `weeklyInterest(slices)`.
 - Hand-built `TrancheData`, `PoolTranche`, `UserRequest` and
   `UserRequestEvent` objects (test fixtures) need the new fields.
+- `Portfolio.calculateWeeklyProtocolFees` requires `performanceFeeSchedule`
+  and `epochId` in its input.
+
+### When the schedule is unreadable or stale
+
+A schedule is STALE when the subgraph has not indexed up to the start of the
+current epoch, less one hour (`isScheduleCurrentFor`; a missing `_meta` is
+stale): a change that already applies could be missing.
+
+| Read | Unreadable or stale schedule |
+| --- | --- |
+| `getPoolOverview`, `getPoolTranches`, `kasu.strategies.getAll` / `getVisible` / `getById` / `getPlatformStats` | Returned; every fee field `NaN` |
+| `UserLending.getUserRequests` / `kasu.portfolio.getTransactionHistory` / `getRequestStates` | Returned; request and event fees `NaN` |
+| `kasu.portfolio.getPositions` | Returned; tranche fees `NaN`, `summary.weekly.protocolFeesEarned` `'NaN'` |
+| `Portfolio.getPortfolioSummary` | Returned; `weekly.protocolFeesEarned` `'NaN'` |
+| `Locking.calculateUserLockProjectedProtocolFeeRewards` | `NaN` |
+| `Portfolio.calculateWeeklyProtocolFees` (pure) | `NaN` for an unknown schedule |
+| `kasu.strategies.getTranchePerformanceFee` | Rejects when unreadable; both fees `NaN` when stale |
+| `DataService.getPerformanceFeeSchedule`, `DataService.getTranchePerformanceFee` | Reject when unreadable; no staleness check (they do not know the current epoch — read `asOfTimestamp`) |
+
+Never the old global fee.
 
 ### Added
 
@@ -40,13 +70,20 @@ fallback to the old global fee.
   trancheId, epoch)` (tranche override → pool override → global checkpoint →
   base fee, each the entry with the largest `startEpoch <= epoch`; a cleared
   override falls through; a set 0 is 0%; an unknown base that is needed is
-  `NaN`; addresses compare case-insensitively), `tranchePerformanceFee` (current
-  and next epoch), `pendingPerformanceFeeChange` (`{ current, next }` only
-  when they differ), `feePercentOf`; types `PerformanceFeeSchedule`,
+  `NaN`; addresses compare case-insensitively), `tranchePerformanceFee`
+  (current and next epoch), `pendingPerformanceFeeChange` (`{ current, next }`
+  only when they differ), `feePercentOf` (held-now fee),
+  `offerFeePercentOf` (offered fee), `isScheduleCurrentFor`,
+  `PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS` (3600),
+  `unknownPerformanceFeeSchedule`; types `PerformanceFeeSchedule` (with
+  `asOfBlock` / `asOfTimestamp` from the subgraph's `_meta`),
   `GlobalPerformanceFeeCheckpoint`, `ScopedPerformanceFeeCheckpoint`,
   `TranchePerformanceFee`, `PendingPerformanceFeeChange`.
-- `DataService.getPerformanceFeeSchedule()` — the base fee and every
-  checkpoint, read at top level by scope and paged until complete — and
+- `DataService.getPerformanceFeeSchedule()` — the base fee, `_meta` and every
+  checkpoint, read at top level by scope and paged until complete;
+  `DataService.getCurrentPerformanceFeeSchedule(currentEpoch)` — never
+  rejects, unknown when unreadable or stale;
+  `DataService.getEpochStartTimestamp(epoch)`;
   `DataService.getTranchePerformanceFee(poolId, trancheId, epoch)`.
 - `kasu.strategies.getTranchePerformanceFee(poolId, trancheId)` →
   `{ epoch, currentPercent, nextPercent }` and
@@ -54,22 +91,25 @@ fallback to the old global fee.
 - `performanceFeePercent` and `nextEpochPerformanceFeePercent` on
   `TrancheData` (so on every `getPoolOverview` tranche and every portfolio
   position tranche), `PoolTranche`, `StrategyTranche` and `UserRequest`;
-  `performanceFeePercent` on `UserRequestEvent`. One schedule read per call.
+  `performanceFeePercent` on `UserRequestEvent`. One schedule read per call
+  (`getPositions` reads it once for the positions and the summary).
+- Optional third parameter `feeSchedule` on `DataService.getPoolOverview` and
+  fourth on `Portfolio.getPortfolioSummary`, to pass a schedule already read.
 - `BestTranche.netApy`; optional `InterestSlice.feePercent`.
 
 ### Changed
 
 - `netTrancheApyBounds`, `maxNetRateCeiling` and `pickHighestYieldTranche` net
-  each tranche with its own fee BEFORE comparing — with 20 / 17 / 15 % the
-  gross and the net order can differ — and fail closed (`null`) when a tranche
-  that counts has no usable fee. `pickHighestYieldTranche` now ranks by the
-  net rate.
+  each tranche with its own OFFERED fee BEFORE comparing — with 20 / 17 / 15 %
+  the gross and the net order can differ — and fail closed (`null`) when a
+  tranche that counts has no usable fee. `pickHighestYieldTranche` now ranks
+  by the net rate.
 - `Portfolio.calculateWeeklyProtocolFees` and
   `Locking.calculateUserLockProjectedProtocolFeeRewards` charge each tranche's
   interest at its own fee for the current epoch. `calculateWeeklyProtocolFees`
-  now requires `performanceFeeSchedule` and `epochId` in its input (it no
-  longer reads `systemVariables.performanceFee`); it is `NaN` when an earning
-  tranche's fee is unknown.
+  no longer reads `systemVariables.performanceFee`.
+- `getPoolTranches` and the locking projection run their independent reads in
+  parallel.
 
 ### Fixed
 

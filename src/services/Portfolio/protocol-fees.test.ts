@@ -1,4 +1,4 @@
-import { providers } from 'ethers';
+import { BigNumber, providers } from 'ethers';
 
 import { PerformanceFeeSchedule } from '../../domain/performance-fee';
 import { CHAIN_CONFIGS } from '../../facade/chain-configs';
@@ -108,11 +108,15 @@ describe('Portfolio.calculateWeeklyProtocolFees — each tranche at its own fee'
 });
 
 describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranche at its own fee', () => {
-    it('projects the year with Junior at 20% and Senior at 10%', async () => {
+    const EPOCH_START = 1_800_000_000;
+    let scheduleFails = false;
+    const lockingWithGraph = (): KSULocking => {
         const locking = new KSULocking(config(), provider());
         const request = jest.fn((document: string) => {
             if (document === performanceFeeScheduleQuery) {
+                if (scheduleFails) return Promise.reject(new Error('down'));
                 return Promise.resolve({
+                    _meta: { block: { number: 1, timestamp: EPOCH_START + 60 } },
                     systemVariables: {
                         basePerformanceFee: '10',
                         basePerformanceFeeKnown: true,
@@ -148,16 +152,26 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
         });
         const internals = locking as unknown as {
             _graph: unknown;
+            _systemVariablesAbi: unknown;
             lockDetails: unknown;
         };
         internals._graph = { request };
+        internals._systemVariablesAbi = {
+            epochStartTimestamp: (): Promise<BigNumber> =>
+                Promise.resolve(BigNumber.from(EPOCH_START)),
+        };
         internals.lockDetails = (): Promise<unknown> =>
             Promise.resolve({
                 rKsuMultiplier: 1,
                 ksuBonusMultiplier: 0,
                 isActive: true,
             });
+        return locking;
+    };
 
+    it('projects the year with Junior at 20% and Senior at 10%', async () => {
+        scheduleFails = false;
+        const locking = lockingWithGraph();
         // 100 KASU locked → 100 rKSU of 1000 after the lock.
         const result = await locking.calculateUserLockProjectedProtocolFeeRewards(
             '120',
@@ -167,5 +181,22 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
         const yearly = 1000 * locking.calculateApy(0.003);
         const expected = (yearly * 0.2 + yearly * 0.1) * 0.4 * (100 / 1000);
         expect(result).toBeCloseTo(expected, 9);
+    });
+
+    it('is NaN when the fee schedule cannot be read — never the global fee', async () => {
+        scheduleFails = true;
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+            const locking = lockingWithGraph();
+            await expect(
+                locking.calculateUserLockProjectedProtocolFeeRewards(
+                    '120',
+                    100,
+                    {} as never,
+                ),
+            ).resolves.toBeNaN();
+        } finally {
+            warn.mockRestore();
+        }
     });
 });

@@ -8,8 +8,10 @@
  * lender side only (`interest × (1 − performanceFee)`); a fixed-term top-up
  * (`_applyFixedRateInterests`) is net of the fee the same way. So the figure
  * this module computes from those records IS what the lender was credited —
- * never take the fee off it again. No gross is offered: the subgraph keeps
- * only TODAY's fee, so a historical gross would be a guess.
+ * never take the fee off it again. No gross is offered here. (Since the
+ * 2026-11 subgraph versions the fee actually charged is kept per tranche and
+ * cleared epoch — `LendingPoolTrancheEpochPerformanceFee.feeRate` — but this
+ * module does not read it.)
  *
  * Units: amounts are display units of the DEPLOYMENT'S OWN stable token (USDC
  * on Base and XDC USDC, AUDD on XDC AUDD) — never converted to USD here;

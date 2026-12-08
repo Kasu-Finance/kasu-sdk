@@ -49,10 +49,12 @@ const strategies = await kasu.strategies.getVisible();
 
 // Rates are NET of the performance fee, which can differ per pool and per
 // tranche. Each tranche carries its own: a percentage in 0..100 (15 = fifteen
-// percent), never a fraction.
+// percent), never a fraction. An OFFERED rate uses the next epoch's fee (a
+// deposit made now earns from then); interest on money held now uses
+// `performanceFeePercent`.
 for (const s of strategies) {
     const t = s.tranches[0];
-    const net = netEffectiveApy(t.apy, t.performanceFeePercent);
+    const net = netEffectiveApy(t.apy, t.nextEpochPerformanceFeePercent);
     console.log(s.name, `${(net * 100).toFixed(2)}% p.a. net`);
 }
 
@@ -290,7 +292,7 @@ application formats them in its own design system and language.
 | Module               | Exports                                                                                                                                                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rates                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`                                                                                                                                  |
-| Performance fee      | `resolvePerformanceFee`, `tranchePerformanceFee`, `pendingPerformanceFeeChange`, `feePercentOf` — the fee of a tranche for an epoch (tranche override, else pool override, else global, else the base fee; `NaN` when unknown), from the schedule `DataService.getPerformanceFeeSchedule()` reads |
+| Performance fee      | `resolvePerformanceFee`, `tranchePerformanceFee`, `pendingPerformanceFeeChange`, `feePercentOf` (held now), `offerFeePercentOf` (offered), `isScheduleCurrentFor`, `PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS`, `unknownPerformanceFeeSchedule` — the fee of a tranche for an epoch (tranche override, else pool override, else global, else the base fee; `NaN` when unknown), from the schedule `DataService.getPerformanceFeeSchedule()` reads |
 | Tranches             | `trancheHasCapacity`, `poolAllTranchesFull`, `derivePoolStatus`, `trancheRiskRank`, `compareTrancheSeniority`, `pickDefaultTrancheId`, `trancheApyBounds`, `netTrancheApyBounds`, `MIN_TRANCHE_CAPACITY` |
 | Deposit bounds       | `resolveDepositBounds`, `resolveBoundShortcuts`, `isBelowMinimumCapacity`, `parseTrancheBound`, `floorToCents`, `ceilToCents`                                                                            |
 | Pools                | `selectVisiblePools`, `poolMaxApy`, `pickHighestYieldTranche`, `maxNetRateCeiling`                                                                                                                       |
@@ -327,13 +329,20 @@ Rules worth knowing:
   can differ per pool and per tranche, so every tranche the SDK returns
   (`getPoolOverview`, `kasu.strategies`, portfolio positions, user requests)
   carries `performanceFeePercent` (current epoch) and
-  `nextEpochPerformanceFeePercent`. `netTrancheApyBounds`, `maxNetRateCeiling`,
-  `pickHighestYieldTranche` and `weeklyInterest` (per slice, `feePercent` on
-  `InterestSlice`) net each tranche with its own fee before comparing; their
-  old single-fee argument is used only for a tranche that carries none.
-  `getPerformanceFee()` / `getPerformanceFeePercent()` are deprecated: they
-  return the latest GLOBAL fee set, which can still be pending and ignores
-  overrides.
+  `nextEpochPerformanceFeePercent`. **Held now → `performanceFeePercent`;
+  offered → `nextEpochPerformanceFeePercent`.** `netTrancheApyBounds`,
+  `maxNetRateCeiling` and `pickHighestYieldTranche` net each tranche with its
+  offered fee before comparing; `weeklyInterest` nets each slice with its own
+  `feePercent` (held now). The old single-fee argument is used only for a
+  tranche whose fee field is absent — a `null` (a `NaN` after JSON) stays
+  unknown. When the fee schedule cannot be read, or the subgraph is more than
+  an hour behind the start of the current epoch, the reads still return and
+  every fee is `NaN`; `getPerformanceFeeSchedule` and the two
+  `getTranchePerformanceFee` methods reject on a failed read instead. A late
+  clearing charges the fee of the epoch it clears, so a weekly projection can
+  be one epoch's fee off right after a change. `getPerformanceFee()` /
+  `getPerformanceFeePercent()` are deprecated: they return the latest GLOBAL
+  fee set, which can still be pending and ignores overrides.
 - **`Strategy.summary` is CMS editorial, cleaned, never authored.** It is
   `liteDescription` when usable, else the first paragraph of `description`,
   with inline markdown markers stripped and whitespace collapsed to one line.

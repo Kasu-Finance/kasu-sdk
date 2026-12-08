@@ -1,6 +1,6 @@
 import { PoolOverview, TrancheData } from '../services/DataService/types';
 
-import { feePercentOf } from './performance-fee';
+import { offerFeePercentOf } from './performance-fee';
 import { netEffectiveApy } from './rates';
 import { trancheHasCapacity } from './tranches';
 
@@ -53,9 +53,10 @@ export interface BestTranche {
     /** Base variable-rate GROSS APY as a decimal fraction (e.g. `0.12`). */
     apy: number;
     /**
-     * That rate NET of the tranche's own performance fee
-     * (`netEffectiveApy(apy, tranche.performanceFeePercent)`) — the figure
-     * the pick is ranked by.
+     * That rate NET of the tranche's own fee for the NEXT epoch — an offer
+     * earns from there (`netEffectiveApy(apy,
+     * tranche.nextEpochPerformanceFeePercent)`). The figure the pick is
+     * ranked by.
      */
     netApy: number;
 }
@@ -64,7 +65,8 @@ export interface BestTranche {
  * The highest-yielding tranche that still has capacity, across all pools.
  *
  * Compares the NET base variable rate — `tranche.apy` netted with that
- * tranche's own `performanceFeePercent` — NOT `minApy`/`maxApy`, which the
+ * tranche's own OFFER fee, `nextEpochPerformanceFeePercent` (a deposit made
+ * now earns from the next epoch) — NOT `minApy`/`maxApy`, which the
  * data service widens with fixed-term-deposit variants. A headline naming one
  * tranche should advertise the rate every depositor gets, not an FTD-locked
  * uplift. Fees can differ per tranche (e.g. 20% / 17% / 15%), so the tranche
@@ -77,13 +79,9 @@ export interface BestTranche {
  * or all rates unset) — callers fall back to static copy — and, FAILING
  * CLOSED, when a qualifying tranche has no usable fee: an unranked tranche
  * could be the best one.
- *
- * @param feePercent optional, legacy: a single fee 0..100 used only for a
- *   tranche that carries no `performanceFeePercent` of its own.
  */
 export function pickHighestYieldTranche(
     pools?: PoolOverview[] | null,
-    feePercent?: number,
 ): BestTranche | null {
     if (!pools?.length) return null;
 
@@ -96,10 +94,7 @@ export function pickHighestYieldTranche(
             const apy = parseFloat(tranche.apy);
             if (!Number.isFinite(apy) || apy <= 0) continue;
 
-            const netApy = netEffectiveApy(
-                apy,
-                feePercentOf(tranche, feePercent),
-            );
+            const netApy = netEffectiveApy(apy, offerFeePercentOf(tranche));
             if (!Number.isFinite(netApy)) return null;
 
             if (!best) {
@@ -142,10 +137,10 @@ export function pickHighestYieldTranche(
  * and a tranche that carries no `maxApy` at all still contributes its base
  * rate instead of dropping out.
  *
- * Each tranche is netted with ITS OWN performance fee
- * (`tranche.performanceFeePercent`) BEFORE the highest is taken: with fees
- * that differ per tranche, the highest gross rate need not be the highest
- * net one.
+ * Each tranche is netted with ITS OWN fee for the NEXT epoch
+ * (`tranche.nextEpochPerformanceFeePercent` — an offer earns from there)
+ * BEFORE the highest is taken: with fees that differ per tranche, the
+ * highest gross rate need not be the highest net one.
  *
  * Capacity-gated by `trancheHasCapacity` — we never advertise a rate no lender
  * could take up.
@@ -155,9 +150,10 @@ export function pickHighestYieldTranche(
  * and a caller that does not yet know the fee must not pass `0`.
  *
  * @param feePercent DEPRECATED, optional: a single fee 0..100 — never a
- *   fraction — used ONLY for a tranche that carries no `performanceFeePercent`
- *   of its own. Every tranche from `getPoolOverview` carries its own, which
- *   wins; call `maxNetRateCeiling(pools)`.
+ *   fraction — used ONLY for a tranche whose `nextEpochPerformanceFeePercent`
+ *   is ABSENT; a present `null` / `NaN` is unknown and fails closed. Every
+ *   tranche from `getPoolOverview` carries its own, which wins; call
+ *   `maxNetRateCeiling(pools)`.
  */
 export function maxNetRateCeiling(
     pools: PoolOverview[] | undefined | null,
@@ -177,7 +173,7 @@ export function maxNetRateCeiling(
             if (gross <= 0) continue;
             const rate = netEffectiveApy(
                 gross,
-                feePercentOf(tranche, feePercent),
+                offerFeePercentOf(tranche, feePercent),
             );
             if (!Number.isFinite(rate)) return null;
             if (rate > ceiling) ceiling = rate;

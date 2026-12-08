@@ -1,4 +1,4 @@
-import { isBlockUnavailableError } from './shared';
+import { epochNumberOf, isBlockUnavailableError } from './shared';
 
 describe('isBlockUnavailableError', () => {
     it.each([
@@ -32,5 +32,24 @@ describe('isBlockUnavailableError', () => {
         'fetch failed',
     ])('false for every other failure: %s', (error) => {
         expect(isBlockUnavailableError(error)).toBe(false);
+    });
+});
+
+describe('epochNumberOf', () => {
+    it('reads a decimal string, a number or a bigint', () => {
+        expect(epochNumberOf('120')).toBe(120);
+        expect(epochNumberOf(' 121 ')).toBe(121);
+        expect(epochNumberOf(122)).toBe(122);
+        expect(epochNumberOf(BigInt(123))).toBe(123);
+    });
+
+    it('is NaN — never a throw — for anything else', () => {
+        expect(epochNumberOf(undefined)).toBeNaN();
+        expect(epochNumberOf(null)).toBeNaN();
+        expect(epochNumberOf('12.5')).toBeNaN();
+        expect(epochNumberOf('-1')).toBeNaN();
+        expect(epochNumberOf('')).toBeNaN();
+        expect(epochNumberOf(BigInt(-1))).toBeNaN();
+        expect(epochNumberOf(BigInt(Number.MAX_SAFE_INTEGER) + BigInt(1))).toBeNaN();
     });
 });

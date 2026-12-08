@@ -11,6 +11,15 @@
  * resolution over the checkpoints the subgraph indexes, so every app nets a
  * tranche's rate with the fee THAT tranche is charged.
  *
+ * WHICH FEE A FIGURE USES:
+ * - held now → `performanceFeePercent`: interest on a balance already lent
+ *   (this week's interest, protocol fees, a portfolio) is charged the fee of
+ *   the CURRENT epoch (`feePercentOf`).
+ * - offered → `nextEpochPerformanceFeePercent`: a forward rate for money not
+ *   yet lent (an APY range, an "up to" ceiling, the best tranche) uses the
+ *   NEXT epoch's fee (`offerFeePercentOf`), because a deposit made now earns
+ *   from the next epoch, and every fee change starts at `current + 1`.
+ *
  * Units: every fee is a PERCENTAGE IN 0..100 (`15` = 15%), the unit
  * `netEffectiveApy` and `weeklyInterest` take as `feePercent`. Epochs are the
  * contract's epoch numbers.
@@ -74,6 +83,70 @@ export interface PerformanceFeeSchedule {
     global: GlobalPerformanceFeeCheckpoint[];
     pool: ScopedPerformanceFeeCheckpoint[];
     tranche: ScopedPerformanceFeeCheckpoint[];
+    /**
+     * The subgraph's indexed block (`_meta.block.number`) when the schedule
+     * was read; `undefined` when the subgraph did not report it.
+     */
+    asOfBlock?: number;
+    /**
+     * Unix SECONDS of that block (`_meta.block.timestamp`); `undefined` when
+     * not reported. See `isScheduleCurrentFor`.
+     */
+    asOfTimestamp?: number;
+}
+
+/**
+ * How far (seconds) the subgraph may lag behind the START of the current
+ * epoch and still be trusted for that epoch's fees: normal indexing lag
+ * at the epoch boundary.
+ */
+export const PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS = 3600;
+
+/**
+ * Is `schedule` complete for the epoch that starts at `epochStartTimestamp`?
+ *
+ * A fee change made at time t starts at epoch(t) + 1, so the fees of epoch E
+ * are final once every change made before E began is indexed: the schedule
+ * is current when the subgraph has indexed up to the start of E, less
+ * `PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS`. A subgraph further behind may be
+ * missing a change that already applies — its fees must be treated as
+ * UNKNOWN. A schedule without `asOfTimestamp`, or an unusable epoch start,
+ * is not current.
+ *
+ * ```
+ * current ⇔ asOfTimestamp ≥ epochStartTimestamp − 3600
+ * ```
+ *
+ * @param epochStartTimestamp unix SECONDS at which the current epoch began
+ *   (`SystemVariables.epochStartTimestamp(currentEpoch)`).
+ */
+export function isScheduleCurrentFor(
+    schedule: PerformanceFeeSchedule,
+    epochStartTimestamp: number,
+): boolean {
+    const asOf = schedule.asOfTimestamp;
+    if (typeof asOf !== 'number' || !Number.isFinite(asOf)) return false;
+    if (!Number.isFinite(epochStartTimestamp) || epochStartTimestamp <= 0) {
+        return false;
+    }
+    return (
+        asOf >= epochStartTimestamp - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS
+    );
+}
+
+/**
+ * A schedule that resolves EVERY fee to `NaN`: what a read that only carries
+ * the fee as a field uses when the schedule could not be read or is stale.
+ * Never the old global fee.
+ */
+export function unknownPerformanceFeeSchedule(): PerformanceFeeSchedule {
+    return {
+        baseFeePercent: NaN,
+        baseFeeKnown: false,
+        global: [],
+        pool: [],
+        tranche: [],
+    };
 }
 
 /** A tranche's fee in the current epoch and the next one. */
@@ -259,17 +332,45 @@ export function pendingPerformanceFeeChange(
 }
 
 /**
- * The fee to net a tranche's rate with: the tranche's own
- * `performanceFeePercent` (every tranche the SDK hands out carries it), else
- * `fallbackFeePercent` — the legacy single fee a caller still passes for a
- * hand-built tranche that has none — else `NaN`. The tranche's own fee
- * always wins: a scalar can no longer override it.
+ * A fee as an object carried it: usable (0..100), or `NaN`. `null` is what a
+ * `NaN` becomes after JSON, so it is UNKNOWN, like any non-finite or
+ * out-of-range value.
+ */
+function carried(value: unknown): number {
+    return typeof value === 'number' ? checked(value) : NaN;
+}
+
+/**
+ * The fee a value held NOW is charged: the tranche's own
+ * `performanceFeePercent` (current epoch). Only when that property is
+ * ABSENT (`undefined`, a hand-built tranche) does the legacy
+ * `fallbackFeePercent` apply. A present `null` (a `NaN` after JSON), a
+ * non-finite or an out-of-range value is unknown → `NaN`, never the
+ * fallback.
  */
 export function feePercentOf(
-    tranche: { performanceFeePercent?: number } | null | undefined,
+    tranche: { performanceFeePercent?: number | null } | null | undefined,
     fallbackFeePercent?: number | null,
 ): number {
     const own = tranche?.performanceFeePercent;
-    if (typeof own === 'number') return own;
-    return typeof fallbackFeePercent === 'number' ? fallbackFeePercent : NaN;
+    if (own !== undefined) return carried(own);
+    return carried(fallbackFeePercent);
+}
+
+/**
+ * The fee an OFFER is netted with — a forward rate for money not yet lent:
+ * the tranche's own `nextEpochPerformanceFeePercent`, because a deposit made
+ * now earns from the next epoch and every fee change starts there. Same
+ * absent / unknown rule as `feePercentOf`.
+ */
+export function offerFeePercentOf(
+    tranche:
+        | { nextEpochPerformanceFeePercent?: number | null }
+        | null
+        | undefined,
+    fallbackFeePercent?: number | null,
+): number {
+    const own = tranche?.nextEpochPerformanceFeePercent;
+    if (own !== undefined) return carried(own);
+    return carried(fallbackFeePercent);
 }

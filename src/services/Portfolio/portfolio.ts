@@ -448,10 +448,18 @@ export class Portfolio {
         return usernfts.map((nft) => nft.toNumber());
     }
 
+    /**
+     * @param feeSchedule optional: the schedule already read for
+     *   `currentEpoch` with `DataService.getCurrentPerformanceFeeSchedule`
+     *   (so `getPositions` reads it once). Read here otherwise. When it is
+     *   unknown (unreadable or stale), `weekly.protocolFeesEarned` is `'NaN'`
+     *   and the rest of the summary is returned.
+     */
     async getPortfolioSummary(
         userAddress: string,
         portfolioLendingPools: PortfolioLendingPool[],
         currentEpoch: string,
+        feeSchedule?: PerformanceFeeSchedule,
     ): Promise<PortfolioSummary> {
         const epochId = currentEpoch.toString();
         const [
@@ -485,7 +493,8 @@ export class Portfolio {
                 userAddress,
             ),
             this._lockingService.getKasuEpochTokenPrice(),
-            this._dataService.getPerformanceFeeSchedule(),
+            feeSchedule ??
+                this._dataService.getCurrentPerformanceFeeSchedule(epochId),
         ]);
         const {
             totalInvestments,

@@ -25,12 +25,12 @@ import {
     PastStateUnavailableError,
     pickOpeningClearing,
     poolBalancesAtBlocksQuery,
+    poolTvlClearingBeforeBlockQuery,
+    poolTvlClearingsQuery,
     PoolTvlHistoryAbortedError,
     PoolTvlHistoryOptions,
     PoolTvlHistoryResult,
     PoolTvlHistoryTimeoutError,
-    poolTvlClearingBeforeBlockQuery,
-    poolTvlClearingsQuery,
     resolvePoolTvlHistoryWindow,
     runCancellable,
     TVL_HISTORY_BLOCKS_PER_REQUEST,
@@ -379,6 +379,7 @@ function harness(
             }
             if (document.includes('getPerformanceFeeSchedule')) {
                 return Promise.resolve({
+                    _meta: { block: { number: 1, timestamp: T0 + 10 * WEEK } },
                     systemVariables: {
                         basePerformanceFee: '10',
                         basePerformanceFeeKnown: true,
@@ -478,7 +479,11 @@ function harness(
     const currentEpochReads = jest.fn(() =>
         Promise.resolve(BigNumber.from(state.currentEpoch)),
     );
-    internals._systemVariablesAbi = { currentEpochNumber: currentEpochReads };
+    internals._systemVariablesAbi = {
+        currentEpochNumber: currentEpochReads,
+        epochStartTimestamp: (epoch: number): Promise<BigNumber> =>
+            Promise.resolve(BigNumber.from(T0 + Number(epoch) * WEEK)),
+    };
     internals._externalTvlAbi = {
         externalTVLOfPool: (poolId: string) =>
             Promise.resolve(BigNumber.from(state.offChainNow[poolId])),

@@ -1,10 +1,20 @@
+import { PoolOverview, TrancheData } from '../services/DataService/types';
+
 import {
     feePercentOf,
+    isScheduleCurrentFor,
+    offerFeePercentOf,
     pendingPerformanceFeeChange,
+    PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS,
     PerformanceFeeSchedule,
     resolvePerformanceFee,
     tranchePerformanceFee,
+    unknownPerformanceFeeSchedule,
 } from './performance-fee';
+import { maxNetRateCeiling, pickHighestYieldTranche } from './pools';
+import { netEffectiveApy } from './rates';
+import { netTrancheApyBounds } from './tranches';
+import { weeklyInterest } from './yields';
 
 // Synthetic addresses. The pool holds Junior / Mezzanine / Senior.
 const POOL = '0x000000000000000000000000000000000000a001';
@@ -243,6 +253,141 @@ describe('tranchePerformanceFee / pendingPerformanceFeeChange', () => {
     });
 });
 
+describe('resolvePerformanceFee — more orderings', () => {
+    it('an OLDER tranche override still wins over a NEWER pool override', () => {
+        const s = schedule({
+            tranche: [set(JUNIOR, 100, 20)],
+            pool: [set(POOL, 120, 17)],
+        });
+        expect(fee(s, JUNIOR, 125)).toBe(20);
+        expect(fee(s, MEZZ, 125)).toBe(17);
+    });
+
+    it('set → clear → set on one key', () => {
+        const s = schedule({
+            pool: [set(POOL, 90, 12)],
+            tranche: [set(JUNIOR, 100, 20), cleared(JUNIOR, 110), set(JUNIOR, 120, 18)],
+        });
+        expect(fee(s, JUNIOR, 99)).toBe(12);
+        expect(fee(s, JUNIOR, 105)).toBe(20);
+        expect(fee(s, JUNIOR, 115)).toBe(12);
+        expect(fee(s, JUNIOR, 120)).toBe(18);
+    });
+
+    it('the unknown schedule resolves everything to NaN', () => {
+        expect(fee(unknownPerformanceFeeSchedule(), JUNIOR)).toBeNaN();
+    });
+});
+
+describe('isScheduleCurrentFor — the subgraph has indexed up to the epoch start (less the grace)', () => {
+    const START = 1_800_000_000;
+    const at = (asOfTimestamp?: number): PerformanceFeeSchedule =>
+        schedule(asOfTimestamp === undefined ? {} : { asOfTimestamp });
+    const edge = START - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS;
+
+    it('exactly at the grace edge → current', () => {
+        expect(isScheduleCurrentFor(at(edge), START)).toBe(true);
+    });
+    it('1 s inside the grace → current', () => {
+        expect(isScheduleCurrentFor(at(edge + 1), START)).toBe(true);
+    });
+    it('1 s outside the grace → NOT current', () => {
+        expect(isScheduleCurrentFor(at(edge - 1), START)).toBe(false);
+    });
+    it('past the epoch start → current', () => {
+        expect(isScheduleCurrentFor(at(START + 86_400), START)).toBe(true);
+    });
+    it('no asOfTimestamp, or an unusable epoch start → NOT current', () => {
+        expect(isScheduleCurrentFor(at(), START)).toBe(false);
+        expect(isScheduleCurrentFor(at(NaN), START)).toBe(false);
+        expect(isScheduleCurrentFor(at(START), NaN)).toBe(false);
+        expect(isScheduleCurrentFor(at(START), 0)).toBe(false);
+    });
+    it('the grace is one hour', () => {
+        expect(PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS).toBe(3600);
+    });
+});
+
+describe('held now → performanceFeePercent; offered → nextEpochPerformanceFeePercent', () => {
+    // Fee 10 now, 20 scheduled for the next epoch.
+    const tranche = {
+        id: JUNIOR,
+        name: 'Junior',
+        apy: '0.15',
+        minApy: '0.15',
+        maxApy: '0.15',
+        poolCapacity: '5000',
+        interestRate: '0.0027',
+        performanceFeePercent: 10,
+        nextEpochPerformanceFeePercent: 20,
+    } as unknown as TrancheData;
+    const pools = [
+        { id: POOL, poolName: 'P', tranches: [tranche] } as unknown as PoolOverview,
+    ];
+
+    it('the offer helpers net with the NEXT epoch fee (20%)', () => {
+        const net20 = netEffectiveApy(0.15, 20);
+        expect(netTrancheApyBounds([tranche])).toEqual({ min: net20, max: net20 });
+        expect(maxNetRateCeiling(pools)).toBe(net20);
+        expect(pickHighestYieldTranche(pools)?.netApy).toBe(net20);
+    });
+
+    it('interest on a balance held now uses the CURRENT fee (10%)', () => {
+        const weekly = weeklyInterest([
+            {
+                balance: 1000,
+                epochRate: 0.0027,
+                feePercent: feePercentOf(tranche),
+            },
+        ]);
+        expect(weekly).toBeCloseTo(1000 * 0.0027 * 0.9, 12);
+    });
+});
+
+describe('fail closed across JSON (a NaN fee is null after JSON)', () => {
+    const unknownTranche = {
+        id: JUNIOR,
+        name: 'Junior',
+        apy: '0.15',
+        minApy: '0.15',
+        maxApy: '0.15',
+        poolCapacity: '5000',
+        performanceFeePercent: NaN,
+        nextEpochPerformanceFeePercent: NaN,
+    };
+    const roundTripped = JSON.parse(JSON.stringify(unknownTranche)) as TrancheData;
+
+    it('the round trip turns NaN into null', () => {
+        expect(roundTripped.performanceFeePercent).toBeNull();
+        expect(roundTripped.nextEpochPerformanceFeePercent).toBeNull();
+    });
+
+    it('null is unknown — never replaced by the legacy scalar', () => {
+        expect(feePercentOf(roundTripped, 10)).toBeNaN();
+        expect(offerFeePercentOf(roundTripped, 10)).toBeNaN();
+        expect(netTrancheApyBounds([roundTripped], 10)).toBeNull();
+        const pools = [
+            { id: POOL, poolName: 'P', tranches: [roundTripped] } as unknown as PoolOverview,
+        ];
+        expect(maxNetRateCeiling(pools, 10)).toBeNull();
+        expect(pickHighestYieldTranche(pools)).toBeNull();
+        const slice = JSON.parse(
+            JSON.stringify({ balance: 1000, epochRate: 0.003, feePercent: NaN }),
+        ) as { balance: number; epochRate: number; feePercent: number | null };
+        expect(slice.feePercent).toBeNull();
+        expect(weeklyInterest([slice], 10)).toBeNull();
+    });
+
+    it('only an ABSENT fee takes the scalar', () => {
+        expect(feePercentOf({}, 10)).toBe(10);
+        expect(offerFeePercentOf({}, 10)).toBe(10);
+        expect(weeklyInterest([{ balance: 1000, epochRate: 0.003 }], 10)).toBeCloseTo(
+            1000 * 0.003 * 0.9,
+            12,
+        );
+    });
+});
+
 describe('feePercentOf', () => {
     it("the tranche's own fee wins; the fallback serves a fee-less tranche; else NaN", () => {
         expect(feePercentOf({ performanceFeePercent: 15 }, 10)).toBe(15);
@@ -250,5 +395,10 @@ describe('feePercentOf', () => {
         expect(feePercentOf({}, 10)).toBe(10);
         expect(feePercentOf({})).toBeNaN();
         expect(feePercentOf(undefined, null)).toBeNaN();
+        // Present but unusable: unknown, never the fallback.
+        expect(feePercentOf({ performanceFeePercent: null }, 10)).toBeNaN();
+        expect(feePercentOf({ performanceFeePercent: 120 }, 10)).toBeNaN();
+        expect(offerFeePercentOf({ nextEpochPerformanceFeePercent: 15 }, 10)).toBe(15);
+        expect(offerFeePercentOf({ nextEpochPerformanceFeePercent: NaN }, 10)).toBeNaN();
     });
 });

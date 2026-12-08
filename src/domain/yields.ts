@@ -47,14 +47,17 @@ export interface InterestSlice {
      */
     epochRate: number;
     /**
-     * The performance fee of the tranche this slice is in, percent 0..100
-     * (`tranche.performanceFeePercent` — a fixed-term lock's slice takes its
-     * tranche's fee). When set it WINS over `weeklyInterest`'s `feePercent`
-     * argument, so a portfolio across tranches charged 20 / 17 / 15 / 10 %
-     * nets each slice with its own fee. Optional only for compatibility:
-     * set it on every slice.
+     * The performance fee of the tranche this slice is in, percent 0..100 —
+     * the fee charged NOW, `tranche.performanceFeePercent` (a balance held
+     * now is charged the current epoch's fee; a fixed-term lock's slice takes
+     * its tranche's fee). When present it WINS over `weeklyInterest`'s
+     * `feePercent` argument, so a portfolio across tranches charged
+     * 20 / 17 / 15 / 10 % nets each slice with its own fee. Only an ABSENT
+     * (`undefined`) fee falls back to the argument; `null` (a `NaN` after
+     * JSON), a non-finite or an out-of-range fee is unknown and the result is
+     * `null`. Optional only for compatibility: set it on every slice.
      */
-    feePercent?: number;
+    feePercent?: number | null;
 }
 
 /**
@@ -112,9 +115,14 @@ function isUsableFeePercent(feePercent: number | null): feePercent is number {
  * ```
  *
  * Each slice is netted with ITS OWN tranche's fee when it carries one
- * (`InterestSlice.feePercent`); the `feePercent` argument is the legacy
- * single fee, used only for a slice that carries none. Call
- * `weeklyInterest(slices)` with every slice's fee set.
+ * (`InterestSlice.feePercent` — the CURRENT epoch's fee, a balance held now);
+ * the `feePercent` argument is the legacy single fee, used only for a slice
+ * whose fee is absent. Call `weeklyInterest(slices)` with every slice's fee
+ * set.
+ *
+ * A projection, not what the next clearing will credit to the cent: a late
+ * clearing charges the fee of the epoch it CLEARS, so right after a fee
+ * change the next credit can be charged the previous epoch's fee.
  *
  * **The rate is the raw per-epoch one, never the APY.** An APY is that rate
  * already compounded over `EPOCHS_IN_YEAR`; dividing it by 365 charges a day
@@ -151,7 +159,10 @@ export function weeklyInterest(
     for (const slice of slices) {
         if (!Number.isFinite(slice.balance) || slice.balance <= 0) continue;
         if (!Number.isFinite(slice.epochRate)) return null;
-        const fee = slice.feePercent ?? feePercent ?? null;
+        const fee =
+            slice.feePercent === undefined
+                ? (feePercent ?? null)
+                : slice.feePercent;
         if (!isUsableFeePercent(fee)) return null;
         net += slice.balance * slice.epochRate * (1 - fee / 100);
     }

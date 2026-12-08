@@ -449,7 +449,8 @@ export class UserLending {
                   )
                 : [],
             // One schedule read per call, for every request's tranche fee.
-            this._dataService.getPerformanceFeeSchedule(),
+            // Never rejects: unknown (every fee NaN) when unreadable or stale.
+            this._dataService.getCurrentPerformanceFeeSchedule(epochId),
         ]);
 
         const retn: UserRequest[] = [];

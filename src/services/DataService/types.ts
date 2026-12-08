@@ -67,18 +67,20 @@ export interface PoolTranche {
     minimalDepositThreshold: string;
     maximalDepositThreshold: string;
     /**
-     * The performance fee charged on this tranche's interest in the epoch
-     * the call was made for (the current epoch), as a PERCENTAGE IN 0..100
-     * (`15` = 15%) — the tranche override, else the pool override, else the
-     * global fee (`resolvePerformanceFee`). Feed it to `netEffectiveApy` as
-     * `feePercent`. `NaN` when it cannot be resolved: render "no rate",
-     * never substitute a fee.
+     * HELD NOW: the performance fee charged on this tranche's interest in the
+     * epoch the call was made for (the current epoch), as a PERCENTAGE IN
+     * 0..100 (`15` = 15%) — the tranche override, else the pool override,
+     * else the global fee (`resolvePerformanceFee`). Net interest on a
+     * balance already lent with it. `NaN` (`null` after JSON) when it cannot
+     * be resolved — the schedule unreadable, or the subgraph behind the
+     * start of the epoch: render "no rate", never substitute a fee.
      */
     performanceFeePercent: number;
     /**
-     * The fee for the NEXT epoch, same units. Equals `performanceFeePercent`
-     * when no change is pending; differs when one was scheduled (a change
-     * always starts at the next epoch).
+     * OFFERED: the fee for the NEXT epoch, same units — net a rate offered to
+     * money not yet lent with it (a deposit made now earns from the next
+     * epoch; every fee change starts there). Equals `performanceFeePercent`
+     * when no change is pending. `NaN` when unknown.
      */
     nextEpochPerformanceFeePercent: number;
 }
@@ -134,18 +136,20 @@ export interface TrancheData {
         }[];
     }[];
     /**
-     * The performance fee charged on this tranche's interest in the epoch
-     * the call was made for (the current epoch), as a PERCENTAGE IN 0..100
-     * (`15` = 15%) — the tranche override, else the pool override, else the
-     * global fee (`resolvePerformanceFee`). Feed it to `netEffectiveApy` as
-     * `feePercent`. `NaN` when it cannot be resolved: render "no rate",
-     * never substitute a fee.
+     * HELD NOW: the performance fee charged on this tranche's interest in the
+     * epoch the call was made for (the current epoch), as a PERCENTAGE IN
+     * 0..100 (`15` = 15%) — the tranche override, else the pool override,
+     * else the global fee (`resolvePerformanceFee`). Net interest on a
+     * balance already lent with it. `NaN` (`null` after JSON) when it cannot
+     * be resolved — the schedule unreadable, or the subgraph behind the
+     * start of the epoch: render "no rate", never substitute a fee.
      */
     performanceFeePercent: number;
     /**
-     * The fee for the NEXT epoch, same units. Equals `performanceFeePercent`
-     * when no change is pending; differs when one was scheduled (a change
-     * always starts at the next epoch).
+     * OFFERED: the fee for the NEXT epoch, same units — net a rate offered to
+     * money not yet lent with it (a deposit made now earns from the next
+     * epoch; every fee change starts there). Equals `performanceFeePercent`
+     * when no change is pending. `NaN` when unknown.
      */
     nextEpochPerformanceFeePercent: number;
 }

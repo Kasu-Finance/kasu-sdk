@@ -1349,10 +1349,8 @@ describe('weeklyInterest — each slice with its own fee (2.20.0)', () => {
             ),
         ).toBeCloseTo(1000 * 0.003 * 0.8 + 1000 * 0.003 * 0.9, 12);
         // A null scalar does not void slices that carry their own fee.
-        expect(weeklyInterest(slices, null)).toBeCloseTo(
-            weeklyInterest(slices)!,
-            12,
-        );
+        const own = weeklyInterest(slices) ?? NaN;
+        expect(weeklyInterest(slices, null)).toBeCloseTo(own, 12);
     });
 
     it('fails closed when an earning slice has no fee and no scalar is given', () => {
@@ -1374,7 +1372,7 @@ describe('weeklyInterest — each slice with its own fee (2.20.0)', () => {
     });
 
     it('feeds the daily figure unchanged', () => {
-        const weekly = weeklyInterest(slices);
-        expect(dailyInterest(weekly)).toBe((weekly!) / 7);
+        const weekly = weeklyInterest(slices) ?? NaN;
+        expect(dailyInterest(weekly)).toBe(weekly / 7);
     });
 });

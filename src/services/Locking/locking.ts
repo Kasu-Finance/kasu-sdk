@@ -21,7 +21,7 @@ import { MAX_ADDITIONAL_LOYALTY_LEVELS } from '../../domain/loyalty';
 import { resolvePerformanceFee } from '../../domain/performance-fee';
 import { epochRateToApy, EPOCHS_IN_YEAR } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
-import { fetchPerformanceFeeSchedule } from '../DataService/performance-fees';
+import { fetchCurrentPerformanceFeeSchedule } from '../DataService/performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
     getAllTranchesQuery,
@@ -204,8 +204,9 @@ export class KSULocking {
      * Each tranche's projected interest is charged with THAT tranche's
      * performance fee in `epochId` (tranche override, else pool override,
      * else global — `resolvePerformanceFee`). `NaN` when a tranche that earns
-     * interest has an unknown fee; rejects when the fee schedule cannot be
-     * read.
+     * interest has an unknown fee — also when the fee schedule cannot be read
+     * or the subgraph is behind the start of `epochId` (the schedule is then
+     * unknown, never the old global fee).
      */
     async calculateUserLockProjectedProtocolFeeRewards(
         epochId: string,
@@ -216,41 +217,52 @@ export class KSULocking {
             return 0;
         }
 
-        const lockingSummarySubgraph: LockingSummarySubgraphResult =
-            await this._graph.request(lockingSummariesQuery);
+        const epoch = epochNumberOf(epochId);
+        const request = <T>(
+            document: string,
+            variables: Record<string, unknown> = {},
+        ): Promise<T> => this._graph.request<T>(document, variables);
+        const [
+            lockingSummarySubgraph,
+            lockDetails,
+            systemVariables,
+            feeSchedule,
+            subgraphResults,
+            subgraphConfigurationResults,
+        ] = await Promise.all([
+            request<LockingSummarySubgraphResult>(lockingSummariesQuery),
+            this.lockDetails(lockPeriod),
+            request<SystemVariables>(getSystemVariablesQuery),
+            fetchCurrentPerformanceFeeSchedule(request, async () =>
+                (
+                    await this._systemVariablesAbi.epochStartTimestamp(epoch)
+                ).toNumber(),
+            ),
+            request<TrancheSubgraphResult>(getAllTranchesQuery, {
+                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
+            }),
+            request<TrancheConfigurationSubgraphResult>(
+                getAllTrancheConfigurationsQuery,
+                {
+                    unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
+                    epochId,
+                },
+            ),
+        ]);
         const lockingSummary = lockingSummarySubgraph.lockingSummaries[0];
         const totalRKSU = parseFloat(lockingSummary.totalRKsuAmount);
-
-        const lockDetails = await this.lockDetails(lockPeriod);
 
         const newUserRKSU =
             (KSULocked + KSULocked * lockDetails.ksuBonusMultiplier) *
             lockDetails.rKsuMultiplier;
         const totalRKSUAfterLock = totalRKSU + newUserRKSU;
 
-        const systemVariables: SystemVariables = await this._graph.request(
-            getSystemVariablesQuery,
-        );
-        const feeSchedule = await fetchPerformanceFeeSchedule(<T>(
-            document: string,
-            variables: Record<string, unknown>,
-        ) => this._graph.request<T>(document, variables));
-        const epoch = epochNumberOf(epochId);
         const ecosystemFee =
             parseFloat(systemVariables.systemVariables.ecosystemFeeRate) / 100;
 
         // Kasu's share (the performance fee) of each tranche's projected
         // yearly interest, each at its own fee.
         let projectedYearlyPerformanceFees = 0;
-        const subgraphResults: TrancheSubgraphResult =
-            await this._graph.request(getAllTranchesQuery, {
-                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
-            });
-        const subgraphConfigurationResults: TrancheConfigurationSubgraphResult =
-            await this._graph.request(getAllTrancheConfigurationsQuery, {
-                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
-                epochId,
-            });
 
         for (const tranche of subgraphResults.lendingPoolTranches) {
             const trancheConfig =

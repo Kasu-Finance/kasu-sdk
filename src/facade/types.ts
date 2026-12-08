@@ -286,13 +286,16 @@ export interface StrategyTranche {
     /** Fixed-term deposit options on this tranche. */
     fixedTermOptions: FixedTermOption[];
     /**
-     * Performance fee charged on this tranche's interest in the current
-     * epoch, percent 0..100 (`15` = 15%) — net `apy`, `minApy`, `maxApy` and
-     * every fixed-term option's `apy` with it (`netEffectiveApy`). `NaN` =
-     * unknown: render "no rate".
+     * HELD NOW: the fee charged on this tranche's interest in the current
+     * epoch, percent 0..100 (`15` = 15%). `NaN` = unknown: render "no rate".
      */
     performanceFeePercent: number;
-    /** The fee for the next epoch, same units; equal when none is pending. */
+    /**
+     * OFFERED: the fee for the next epoch, same units — net the offered
+     * `apy`, `minApy`, `maxApy` and every fixed-term option's `apy` with it
+     * (`netEffectiveApy`): a deposit made now earns from the next epoch.
+     * Equal to `performanceFeePercent` when no change is pending.
+     */
     nextEpochPerformanceFeePercent: number;
     /** Raw `TrancheData` for power-users. */
     _raw: TrancheData;

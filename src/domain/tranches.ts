@@ -1,6 +1,6 @@
 import { PoolOverview, TrancheData } from '../services/DataService/types';
 
-import { feePercentOf } from './performance-fee';
+import { offerFeePercentOf } from './performance-fee';
 import { netEffectiveApy } from './rates';
 
 /**
@@ -153,7 +153,9 @@ export function trancheApyBounds(tranches: TrancheData[]): ApyBounds | null {
 
 /**
  * The same range as NET Effective Interest Rates, each tranche netted with
- * ITS OWN performance fee (`tranche.performanceFeePercent`): the min over
+ * ITS OWN fee for the NEXT epoch (`tranche.nextEpochPerformanceFeePercent`):
+ * this range is an OFFER — a rate for money not yet lent, which earns from
+ * the next epoch, where every fee change starts. The min over
  * every tranche's net `minApy`, the max over every tranche's net `maxApy`.
  * With different fees per tranche the gross order and the net order can
  * differ, so the bounds are taken AFTER netting, never before.
@@ -165,8 +167,9 @@ export function trancheApyBounds(tranches: TrancheData[]): ApyBounds | null {
  * nothing on screen saying so; it should render its unavailable state.
  *
  * @param feePercent DEPRECATED, optional. A single fee, 0..100 — never a
- *   fraction — used ONLY for a tranche that carries no
- *   `performanceFeePercent` of its own (a hand-built one). Every tranche from
+ *   fraction — used ONLY for a tranche whose
+ *   `nextEpochPerformanceFeePercent` is ABSENT (a hand-built one); a present
+ *   `null` / `NaN` is unknown and fails closed. Every tranche from
  *   `getPoolOverview` carries its own, which wins; call
  *   `netTrancheApyBounds(tranches)`.
  */
@@ -178,7 +181,7 @@ export function netTrancheApyBounds(
     let lo = Number.POSITIVE_INFINITY;
     let hi = Number.NEGATIVE_INFINITY;
     for (const t of tranches) {
-        const fee = feePercentOf(t, feePercent);
+        const fee = offerFeePercentOf(t, feePercent);
         const grossMin = parseFloat(t.minApy);
         const grossMax = parseFloat(t.maxApy);
         if (Number.isFinite(grossMin) && grossMin > 0) {

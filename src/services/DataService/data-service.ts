@@ -37,7 +37,10 @@ import {
     PoolRepaymentItemsDirectus,
     RiskManagementGroupDirectus,
 } from './directus-types';
-import { fetchPerformanceFeeSchedule } from './performance-fees';
+import {
+    fetchCurrentPerformanceFeeSchedule,
+    fetchPerformanceFeeSchedule,
+} from './performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
     getAllTranchesQuery,
@@ -587,9 +590,22 @@ export class DataService {
         return this._builtHistoryProviders;
     }
 
+    /**
+     * Every enabled pool with its tranches, for the CURRENT epoch `epochId`.
+     *
+     * Each tranche carries `performanceFeePercent` (fee for `epochId`) and
+     * `nextEpochPerformanceFeePercent`. When the fee schedule cannot be read,
+     * or the subgraph is behind the start of `epochId`, those fields are
+     * `NaN` and the pools are still returned.
+     *
+     * @param feeSchedule optional: a schedule already read for `epochId` with
+     *   `getCurrentPerformanceFeeSchedule(epochId)`, so a caller that needs it
+     *   again (portfolio positions) reads it once.
+     */
     async getPoolOverview(
         epochId: string,
         id_in?: string[],
+        feeSchedule?: PerformanceFeeSchedule,
     ): Promise<PoolOverview[]> {
         const trancheNames: string[][] = [
             ['Senior'],
@@ -599,7 +615,7 @@ export class DataService {
 
         const currentEpoch = epochNumberOf(epochId);
         // One schedule read per call, shared by every tranche.
-        const [poolOverviewResults, feeSchedule] = await Promise.all([
+        const [poolOverviewResults, fees] = await Promise.all([
             this._graph.request<LendingPoolSubgraphReturn>(
                 getPoolOverviewQuery(id_in),
                 {
@@ -607,7 +623,7 @@ export class DataService {
                     epochId,
                 },
             ),
-            this.getPerformanceFeeSchedule(),
+            feeSchedule ?? this.getCurrentPerformanceFeeSchedule(epochId),
         ]);
 
         if (!this._directusPoolOverview) {
@@ -737,7 +753,7 @@ export class DataService {
                         : baseApy;
 
                     const fee = tranchePerformanceFee(
-                        feeSchedule,
+                        fees,
                         lendingPoolSubgraph.id,
                         tranche.id,
                         currentEpoch,
@@ -902,6 +918,9 @@ export class DataService {
      * Needs the 2026-11 subgraph schema (kasu-base v1.0.15, kasu-xdc v1.0.2,
      * kasu-xdc-usdc v1.0.2 or later). REJECTS when the read fails — there is
      * deliberately no fallback to the old global `performanceFee`.
+     * `asOfBlock` / `asOfTimestamp` say how far the subgraph had indexed;
+     * check them with `isScheduleCurrentFor` before trusting the current
+     * epoch's fees.
      */
     async getPerformanceFeeSchedule(): Promise<PerformanceFeeSchedule> {
         return await fetchPerformanceFeeSchedule(<T>(
@@ -915,12 +934,45 @@ export class DataService {
      * percent (0..100): tranche override, else pool override, else global.
      * `NaN` when it cannot be resolved. Pass the current epoch for the fee
      * charged now and the current epoch + 1 for the next one. Rejects when
-     * the schedule read fails.
+     * the schedule read fails. It does not know the current epoch, so it
+     * does not check the subgraph is up to date; `kasu.strategies.
+     * getTranchePerformanceFee` does.
      *
      * @param poolId the lending pool address (any case).
      * @param trancheId the tranche address (any case).
      * @param epoch the epoch number.
      */
+    /**
+     * The fee schedule to resolve the CURRENT epoch's fees with, for reads
+     * that carry the fee as a field. NEVER rejects: when the schedule or the
+     * epoch start cannot be read, or the subgraph has not indexed up to the
+     * start of `currentEpoch` (less one hour, `isScheduleCurrentFor`), it is
+     * the unknown schedule — every fee resolves to `NaN`.
+     */
+    async getCurrentPerformanceFeeSchedule(
+        currentEpoch: string | number,
+    ): Promise<PerformanceFeeSchedule> {
+        return await fetchCurrentPerformanceFeeSchedule(
+            <T>(document: string, variables: Record<string, unknown>) =>
+                this._graph.request<T>(document, variables),
+            () => this.getEpochStartTimestamp(currentEpoch),
+        );
+    }
+
+    /**
+     * Unix SECONDS at which `epoch` starts
+     * (`SystemVariables.epochStartTimestamp`). Rejects for an epoch that is
+     * not a non-negative integer.
+     */
+    async getEpochStartTimestamp(epoch: string | number): Promise<number> {
+        const n = epochNumberOf(epoch);
+        if (!Number.isSafeInteger(n) || n < 0) {
+            throw new Error(`getEpochStartTimestamp: not an epoch: ${String(epoch)}`);
+        }
+        const start = await this._systemVariablesAbi.epochStartTimestamp(n);
+        return start.toNumber();
+    }
+
     async getTranchePerformanceFee(
         poolId: string,
         trancheId: string,
@@ -1080,16 +1132,23 @@ export class DataService {
         epochId: string,
         id_in?: string[],
     ): Promise<PoolTranche[]> {
-        const subgraphResults: TrancheSubgraphResult =
-            await this._graph.request(getAllTranchesQuery, {
-                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
-            });
-        const subgraphConfigurationResults: TrancheConfigurationSubgraphResult =
-            await this._graph.request(getAllTrancheConfigurationsQuery, {
-                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
-                epochId,
-            });
-        const feeSchedule = await this.getPerformanceFeeSchedule();
+        const [subgraphResults, subgraphConfigurationResults, feeSchedule] =
+            await Promise.all([
+                this._graph.request<TrancheSubgraphResult>(
+                    getAllTranchesQuery,
+                    {
+                        unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
+                    },
+                ),
+                this._graph.request<TrancheConfigurationSubgraphResult>(
+                    getAllTrancheConfigurationsQuery,
+                    {
+                        unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
+                        epochId,
+                    },
+                ),
+                this.getCurrentPerformanceFeeSchedule(epochId),
+            ]);
         const currentEpoch = epochNumberOf(epochId);
         const retn: PoolTranche[] = [];
         for (const trancheSubgraph of subgraphResults.lendingPoolTranches) {

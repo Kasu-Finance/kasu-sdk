@@ -1,10 +1,14 @@
-import { providers } from 'ethers';
+import { BigNumber, providers } from 'ethers';
 
+import { PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS } from '../../domain/performance-fee';
 import { CHAIN_CONFIGS } from '../../facade/chain-configs';
+import { StrategiesFacade } from '../../facade/strategies';
 import { SdkConfig } from '../../sdk-config';
+import { UserLending } from '../UserLending/user-lending';
 
 import { DataService } from './data-service';
 import {
+    fetchCurrentPerformanceFeeSchedule,
     fetchPerformanceFeeSchedule,
     PERFORMANCE_FEE_PAGE_SIZE,
     performanceFeeCheckpointsPageQuery,
@@ -17,6 +21,13 @@ const POOL = '0x000000000000000000000000000000000000a001';
 const JUNIOR = '0x000000000000000000000000000000000000a011';
 const MEZZ = '0x000000000000000000000000000000000000a012';
 const SENIOR = '0x000000000000000000000000000000000000a013';
+
+const WEEK = 604_800;
+/** Epoch 120 starts here (synthetic); epoch n starts (n − 120) weeks later. */
+const START_120 = 1_800_000_000;
+const epochStart = (epoch: number): number => START_120 + (epoch - 120) * WEEK;
+/** Default `_meta`: well inside epoch 121, so 120 and 121 are both current. */
+const META_DEFAULT = { number: 5000, timestamp: epochStart(121) + 3 * 86_400 };
 
 interface Row {
     id: string;
@@ -47,8 +58,10 @@ function firstPage(over: {
     pool?: Row[];
     tranche?: Row[];
     systemVariables?: unknown;
+    meta?: unknown;
 }): unknown {
     return {
+        _meta: 'meta' in over ? over.meta : { block: META_DEFAULT },
         systemVariables:
             'systemVariables' in over
                 ? over.systemVariables
@@ -68,18 +81,23 @@ const graphOf = (
     answer: (document: string, variables: Record<string, unknown>) => unknown,
 ): Request =>
     jest.fn((document: string, variables: Record<string, unknown>) =>
-        Promise.resolve(answer(document, variables)),
+        Promise.resolve().then(() => answer(document, variables)),
     );
+
+const asRequest = (request: Request | jest.Mock): PerformanceFeeGraphRequest =>
+    request as unknown as PerformanceFeeGraphRequest;
 
 const fetchWith = (
     request: Request | jest.Mock,
 ): ReturnType<typeof fetchPerformanceFeeSchedule> =>
-    fetchPerformanceFeeSchedule(
-        request as unknown as PerformanceFeeGraphRequest,
-    );
+    fetchPerformanceFeeSchedule(asRequest(request));
+
+const quiet = (): void => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+};
 
 describe('fetchPerformanceFeeSchedule', () => {
-    it('reads the base fee and every scope, lowercases addresses, parses percents', async () => {
+    it('reads the base fee, _meta and every scope; lowercases addresses; parses percents', async () => {
         const request = graphOf(() =>
             firstPage({
                 global: [row('GLOBAL', null, 130, '12.5')],
@@ -102,32 +120,39 @@ describe('fetchPerformanceFeeSchedule', () => {
                 { address: JUNIOR, startEpoch: 121, feePercent: 20, isFeeSet: true },
                 { address: SENIOR, startEpoch: 121, feePercent: 0, isFeeSet: false },
             ],
+            asOfBlock: META_DEFAULT.number,
+            asOfTimestamp: META_DEFAULT.timestamp,
         });
         expect(request).toHaveBeenCalledTimes(1);
         expect(request.mock.calls[0][0]).toBe(performanceFeeScheduleQuery);
         expect(request.mock.calls[0][1]).toEqual({ first: PERFORMANCE_FEE_PAGE_SIZE });
     });
 
-    it('pages a full list by id until a short page — never truncates', async () => {
-        const many = Array.from({ length: PERFORMANCE_FEE_PAGE_SIZE + 3 }, (_, i) =>
-            row(
-                'TRANCHE',
-                `0x${(i + 1).toString(16).padStart(40, '0')}`,
-                121,
-                '15',
-            ),
-        ).sort((a, b) => (a.id < b.id ? -1 : 1));
+    it('a missing _meta leaves asOfBlock / asOfTimestamp undefined', async () => {
+        const schedule = await fetchWith(graphOf(() => firstPage({ meta: null })));
+        expect(schedule.asOfBlock).toBeUndefined();
+        expect(schedule.asOfTimestamp).toBeUndefined();
+    });
+
+    it('pages full Pool AND Tranche lists by id until a short page — never truncates', async () => {
+        const many = (scope: 'POOL' | 'TRANCHE', n: number): Row[] =>
+            Array.from({ length: n }, (_, i) =>
+                row(scope, `0x${(i + 1).toString(16).padStart(40, '0')}`, 121, '15'),
+            ).sort((a, b) => (a.id < b.id ? -1 : 1));
+        const pools = many('POOL', PERFORMANCE_FEE_PAGE_SIZE * 2 + 1);
+        const tranches = many('TRANCHE', PERFORMANCE_FEE_PAGE_SIZE + 3);
         const request = graphOf((document, variables) => {
             if (document === performanceFeeScheduleQuery) {
                 return firstPage({
-                    tranche: many.slice(0, PERFORMANCE_FEE_PAGE_SIZE),
+                    pool: pools.slice(0, PERFORMANCE_FEE_PAGE_SIZE),
+                    tranche: tranches.slice(0, PERFORMANCE_FEE_PAGE_SIZE),
                 });
             }
             if (document === performanceFeeCheckpointsPageQuery) {
-                expect(variables.scope).toBe('Tranche');
+                const list = variables.scope === 'Pool' ? pools : tranches;
                 const after = String(variables.after);
                 return {
-                    performanceFeeCheckpoints: many
+                    performanceFeeCheckpoints: list
                         .filter((r) => r.id > after)
                         .slice(0, Number(variables.first)),
                 };
@@ -135,10 +160,19 @@ describe('fetchPerformanceFeeSchedule', () => {
             throw new Error('unexpected query');
         });
         const schedule = await fetchWith(request);
+        expect(schedule.pool).toHaveLength(PERFORMANCE_FEE_PAGE_SIZE * 2 + 1);
         expect(schedule.tranche).toHaveLength(PERFORMANCE_FEE_PAGE_SIZE + 3);
-        expect(request).toHaveBeenCalledTimes(2);
-        expect(request.mock.calls[1][1].after).toBe(
-            many[PERFORMANCE_FEE_PAGE_SIZE - 1].id,
+        // First page, two more Pool pages, one more Tranche page.
+        expect(request).toHaveBeenCalledTimes(4);
+        const pages = request.mock.calls
+            .filter(([document]) => document === performanceFeeCheckpointsPageQuery)
+            .map(([, variables]) => [variables.scope, variables.after]);
+        expect(pages).toEqual(
+            expect.arrayContaining([
+                ['Pool', pools[PERFORMANCE_FEE_PAGE_SIZE - 1].id],
+                ['Pool', pools[PERFORMANCE_FEE_PAGE_SIZE * 2 - 1].id],
+                ['Tranche', tranches[PERFORMANCE_FEE_PAGE_SIZE - 1].id],
+            ]),
         );
     });
 
@@ -168,6 +202,56 @@ describe('fetchPerformanceFeeSchedule', () => {
         await expect(fetchWith(request)).rejects.toThrow(
             'performanceFeeCheckpoints',
         );
+    });
+});
+
+describe('fetchCurrentPerformanceFeeSchedule — never rejects; unknown when unreadable or stale', () => {
+    beforeEach(quiet);
+    afterEach(() => jest.restoreAllMocks());
+
+    const at = (timestamp: number): Request =>
+        graphOf(() =>
+            firstPage({
+                meta: { block: { number: 1, timestamp } },
+                tranche: [row('TRANCHE', JUNIOR, 100, '20')],
+            }),
+        );
+    const start = epochStart(120);
+    const read = (
+        request: Request | jest.Mock,
+        epochStartSeconds = start,
+    ): ReturnType<typeof fetchCurrentPerformanceFeeSchedule> =>
+        fetchCurrentPerformanceFeeSchedule(asRequest(request), () =>
+            Promise.resolve(epochStartSeconds),
+        );
+
+    it('indexed past the epoch start → the schedule', async () => {
+        const schedule = await read(at(start + 10));
+        expect(schedule.baseFeeKnown).toBe(true);
+        expect(schedule.tranche).toHaveLength(1);
+    });
+
+    it('a failed schedule read → unknown', async () => {
+        const schedule = await read(jest.fn(() => Promise.reject(new Error('down'))));
+        expect(schedule.baseFeeKnown).toBe(false);
+        expect(schedule.tranche).toEqual([]);
+    });
+
+    it('a failed epoch-start read → unknown', async () => {
+        const schedule = await fetchCurrentPerformanceFeeSchedule(
+            asRequest(at(start + 10)),
+            () => Promise.reject(new Error('rpc down')),
+        );
+        expect(schedule.baseFeeKnown).toBe(false);
+    });
+
+    it('behind the epoch start by more than the grace → unknown; a missing _meta → unknown', async () => {
+        const stale = await read(at(start - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS - 1));
+        expect(stale.baseFeeKnown).toBe(false);
+        const inside = await read(at(start - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS));
+        expect(inside.baseFeeKnown).toBe(true);
+        const noMeta = await read(graphOf(() => firstPage({ meta: null })));
+        expect(noMeta.baseFeeKnown).toBe(false);
     });
 });
 
@@ -236,29 +320,40 @@ function service(answer: (document: string) => unknown): {
     const request = graphOf((document) => answer(document));
     const internals = data as unknown as {
         _graph: unknown;
+        _systemVariablesAbi: unknown;
         getOffChainTvl: unknown;
     };
     internals._graph = { request };
+    internals._systemVariablesAbi = {
+        epochStartTimestamp: (epoch: number): Promise<BigNumber> =>
+            Promise.resolve(BigNumber.from(epochStart(Number(epoch)))),
+    };
     internals.getOffChainTvl = (): Promise<Map<string, string>> =>
         Promise.resolve(new Map());
     return { data, request };
 }
 
-describe('DataService — tranche performance fees', () => {
-    beforeEach(() =>
-        jest.spyOn(console, 'warn').mockImplementation(() => undefined),
-    );
-    afterEach(() => jest.restoreAllMocks());
+const overviewAnswer =
+    (schedule: unknown) =>
+    (document: string): unknown => {
+        if (document === performanceFeeScheduleQuery) {
+            if (schedule instanceof Error) throw schedule;
+            return schedule;
+        }
+        if (document.includes('getAllPoolOverview')) {
+            return { lendingPools: [lendingPool()] };
+        }
+        throw new Error('unexpected query');
+    };
 
-    const overviewAnswer =
-        (schedule: unknown) =>
-        (document: string): unknown => {
-            if (document === performanceFeeScheduleQuery) return schedule;
-            if (document.includes('getAllPoolOverview')) {
-                return { lendingPools: [lendingPool()] };
-            }
-            throw new Error('unexpected query');
-        };
+const feesOf = (
+    tranches: { performanceFeePercent: number; nextEpochPerformanceFeePercent: number }[],
+): number[][] =>
+    tranches.map((t) => [t.performanceFeePercent, t.nextEpochPerformanceFeePercent]);
+
+describe('DataService — tranche performance fees', () => {
+    beforeEach(quiet);
+    afterEach(() => jest.restoreAllMocks());
 
     it('getPoolOverview: each tranche carries its fee now and next epoch, from ONE schedule read', async () => {
         const { data, request } = service(overviewAnswer(SCHEDULE_PENDING));
@@ -283,12 +378,7 @@ describe('DataService — tranche performance fees', () => {
     it('getPoolOverview: in the epoch the change starts, current and next agree', async () => {
         const { data } = service(overviewAnswer(SCHEDULE_PENDING));
         const [pool] = await data.getPoolOverview('121');
-        expect(
-            pool.tranches.map((t) => [
-                t.performanceFeePercent,
-                t.nextEpochPerformanceFeePercent,
-            ]),
-        ).toEqual([
+        expect(feesOf(pool.tranches)).toEqual([
             [20, 20],
             [17, 17],
             [15, 15],
@@ -297,16 +387,54 @@ describe('DataService — tranche performance fees', () => {
         expect(pool.tranches[0].apy).toBe(pool.tranches[2].apy);
     });
 
-    it('getPoolOverview rejects when the schedule cannot be read', async () => {
-        const { data } = service((document) => {
-            if (document === performanceFeeScheduleQuery) {
-                throw new Error('no field performanceFeeCheckpoints');
-            }
-            return { lendingPools: [lendingPool()] };
-        });
-        await expect(data.getPoolOverview('120')).rejects.toThrow(
-            'performanceFeeCheckpoints',
+    it('getPoolOverview: a non-integer fee passes through end to end', async () => {
+        const { data } = service(
+            overviewAnswer(firstPage({ tranche: [row('TRANCHE', MEZZ, 100, '16.9')] })),
         );
+        const [pool] = await data.getPoolOverview('120');
+        expect(pool.tranches[1].performanceFeePercent).toBe(16.9);
+        expect(pool.tranches[1].nextEpochPerformanceFeePercent).toBe(16.9);
+    });
+
+    it('getPoolOverview: a FAILED schedule read leaves the pools and makes every fee NaN', async () => {
+        const { data } = service(overviewAnswer(new Error('no field performanceFeeCheckpoints')));
+        const [pool] = await data.getPoolOverview('120');
+        expect(pool.tranches).toHaveLength(3);
+        for (const t of pool.tranches) {
+            expect(t.performanceFeePercent).toBeNaN();
+            expect(t.nextEpochPerformanceFeePercent).toBeNaN();
+        }
+    });
+
+    it('getPoolOverview: a STALE subgraph (behind the epoch start beyond the grace) makes every fee NaN', async () => {
+        const stale = firstPage({
+            meta: {
+                block: {
+                    number: 1,
+                    timestamp: epochStart(120) - PERFORMANCE_FEE_SCHEDULE_GRACE_SECONDS - 1,
+                },
+            },
+        });
+        const { data } = service(overviewAnswer(stale));
+        const [pool] = await data.getPoolOverview('120');
+        for (const t of pool.tranches) expect(t.performanceFeePercent).toBeNaN();
+    });
+
+    it('getPoolOverview uses a schedule passed in and reads none of its own', async () => {
+        const { data, request } = service(overviewAnswer(SCHEDULE_PENDING));
+        const schedule = await data.getCurrentPerformanceFeeSchedule('120');
+        request.mockClear();
+        const [pool] = await data.getPoolOverview('120', undefined, schedule);
+        expect(feesOf(pool.tranches)[0]).toEqual([10, 20]);
+        expect(
+            request.mock.calls.filter(([d]) => d === performanceFeeScheduleQuery),
+        ).toHaveLength(0);
+    });
+
+    it('getPerformanceFeeSchedule and getTranchePerformanceFee still REJECT on a failed read', async () => {
+        const { data } = service(overviewAnswer(new Error('down')));
+        await expect(data.getPerformanceFeeSchedule()).rejects.toThrow('down');
+        await expect(data.getTranchePerformanceFee(POOL, MEZZ, 120)).rejects.toThrow('down');
     });
 
     it('getTranchePerformanceFee resolves one tranche for an epoch', async () => {
@@ -318,9 +446,13 @@ describe('DataService — tranche performance fees', () => {
         ).resolves.toBe(20);
     });
 
-    it('getPoolTranches: each tranche carries its own fee', async () => {
-        const { data } = service((document) => {
-            if (document === performanceFeeScheduleQuery) return SCHEDULE_PENDING;
+    const tranchesAnswer =
+        (schedule: unknown) =>
+        (document: string): unknown => {
+            if (document === performanceFeeScheduleQuery) {
+                if (schedule instanceof Error) throw schedule;
+                return schedule;
+            }
             if (document.includes('getAllTrancheConfigurations')) {
                 return {
                     lendingPoolTrancheConfigurations: TRANCHES.map((id) => ({
@@ -344,17 +476,59 @@ describe('DataService — tranche performance fees', () => {
                 };
             }
             throw new Error('unexpected query');
-        });
-        const tranches = await data.getPoolTranches('120');
-        expect(
-            tranches.map((t) => [
-                t.performanceFeePercent,
-                t.nextEpochPerformanceFeePercent,
-            ]),
-        ).toEqual([
+        };
+
+    it('getPoolTranches: each tranche carries its own fee', async () => {
+        const { data } = service(tranchesAnswer(SCHEDULE_PENDING));
+        expect(feesOf(await data.getPoolTranches('120'))).toEqual([
             [10, 20],
             [10, 17],
             [10, 15],
         ]);
+    });
+
+    it('getPoolTranches: a failed schedule read keeps the tranches, fees NaN', async () => {
+        const { data } = service(tranchesAnswer(new Error('down')));
+        const tranches = await data.getPoolTranches('120');
+        expect(tranches).toHaveLength(3);
+        for (const t of tranches) expect(t.performanceFeePercent).toBeNaN();
+    });
+});
+
+describe('kasu.strategies.getTranchePerformanceFee — current vs next across a boundary', () => {
+    beforeEach(quiet);
+    afterEach(() => jest.restoreAllMocks());
+
+    const facade = (
+        schedule: unknown,
+        currentEpoch: string,
+    ): StrategiesFacade => {
+        const { data } = service(overviewAnswer(schedule));
+        const lending = {
+            getCurrentEpoch: (): Promise<string> => Promise.resolve(currentEpoch),
+        } as unknown as UserLending;
+        return new StrategiesFacade(data, lending);
+    };
+
+    it('before the change: 10 now, 20 next; once it starts: 20 and 20', async () => {
+        await expect(
+            facade(SCHEDULE_PENDING, '120').getTranchePerformanceFee(POOL, JUNIOR),
+        ).resolves.toEqual({ epoch: 120, currentPercent: 10, nextPercent: 20 });
+        await expect(
+            facade(SCHEDULE_PENDING, '121').getTranchePerformanceFee(POOL, JUNIOR),
+        ).resolves.toEqual({ epoch: 121, currentPercent: 20, nextPercent: 20 });
+    });
+
+    it('a stale subgraph → both NaN; a failed read → rejects', async () => {
+        const stale = firstPage({
+            meta: { block: { number: 1, timestamp: epochStart(119) } },
+            tranche: [row('TRANCHE', JUNIOR, 121, '20')],
+        });
+        const fee = await facade(stale, '120').getTranchePerformanceFee(POOL, JUNIOR);
+        expect(fee.currentPercent).toBeNaN();
+        expect(fee.nextPercent).toBeNaN();
+        await expect(
+            facade(new Error('down'), '120').getTranchePerformanceFee(POOL, JUNIOR),
+        ).rejects.toThrow('down');
     });
 });
