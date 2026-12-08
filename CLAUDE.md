@@ -354,7 +354,7 @@ they were duplicated across the applications, and the copies drifted.
 | Module                    | What it owns                                                                      |
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `rates.ts`                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`           |
-| `performance-fee.ts`      | `resolvePerformanceFee` (tranche override → pool override → global checkpoint → base; largest `startEpoch <= E`; a cleared override falls through; a set 0 is 0%; unknown base → `NaN`), `tranchePerformanceFee` (current + next), `pendingPerformanceFeeChange` (only when the two differ), `feePercentOf` (held now) / `offerFeePercentOf` (offered — next epoch; the tranche's own fee wins, a legacy scalar only when the field is absent), `isScheduleCurrentFor` (no grace), `isNextEpochFeeFresh` (+ `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`), `checkPerformanceFeeSchedule` / `performanceFeeScheduleForEpoch` (the epoch tag), `unknownPerformanceFeeSchedule(reason)` |
+| `performance-fee.ts`      | `resolvePerformanceFee` (tranche override → pool override → global checkpoint → base; largest `startEpoch <= E`; a cleared override falls through; a set 0 is 0%; unknown base → `NaN`), `tranchePerformanceFee` (current + next), `pendingPerformanceFeeChange` (only when the two differ), `feePercentOf` (held now) / `offerFeePercentOf` (offered — next epoch; the tranche's own fee wins, a legacy scalar only when the field is absent), `isScheduleCurrentFor` (no grace), `isNextEpochFeeFresh` (+ `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`), `checkPerformanceFeeSchedule` / `performanceFeeScheduleForEpoch` (the epoch tag), `unknownPerformanceFeeSchedule(reason)` |
 | `tranches.ts`             | Capacity gate, seniority ranking, default pick, pool status, gross/net APY bounds |
 | `deposit-bounds.ts`       | Min/max deposit, the Min/Max shortcut values, cent snapping                       |
 | `pools.ts`                | Visible-pool selection and sort, best tranche, max net rate ceiling               |
@@ -636,9 +636,19 @@ contract this follows.
     epoch start — `asOfTimestamp ≥ start(E)`, NO grace (a change in a block
     before start(E) is exactly the set that applies to E). Else unknown
     (`stale`).
-  - **next-epoch fees** are never final: "as of `asOfTimestamp`", unknown
-    when `now − asOfTimestamp > PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`
-    (3600; `now` is the service's injectable clock, `Date.now`).
+  - **next-epoch fees** are never final: "as of `asOfTimestamp`", `NaN` when
+    the schedule was more than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`
+    (3600) old at read time, or the clock is more than
+    `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300) behind it (`now` is the
+    service's injectable clock, `Date.now`). Judged ONCE, at read time: a
+    result an app holds or caches must be re-read within that window and on
+    every epoch change — the SDK cannot age a value already handed out.
+  - `tranchePerformanceFee` gives fees only from a schedule tagged for that
+    epoch (a raw one → both `NaN`, `unchecked`) and a next-epoch fee only
+    when `nextEpochFeeFresh === true`. `resolvePerformanceFee` is the raw
+    lookup with no checks; `DataService.getTranchePerformanceFee` uses it
+    (any epoch, history included) — for the fee in force now use
+    `kasu.strategies.getTranchePerformanceFee`.
   - `asOfTimestamp` is `_meta.block.timestamp`, or `provider.getBlock(
     _meta.block.number).timestamp` when the subgraph reports `null` (seen on
     syncing Goldsky versions); every page is pinned to `_meta.block.number`.

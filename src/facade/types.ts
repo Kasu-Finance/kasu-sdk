@@ -294,8 +294,11 @@ export interface StrategyTranche {
      * OFFERED: the fee for the next epoch, same units — net the offered
      * `apy`, `minApy`, `maxApy` and every fixed-term option's `apy` with it
      * (`netEffectiveApy`): a deposit made now earns from the next epoch.
-     * As of the fee schedule's `asOfTimestamp`; `NaN` once that is more than
-     * an hour old. Equal to `performanceFeePercent` when no change is pending.
+     * As of the fee schedule's `asOfTimestamp`. `NaN` when the schedule was
+     * more than an hour old at read time. A result you hold or cache must be
+     * re-read within that window and on every epoch change: the SDK cannot
+     * age a value you already hold. Equal to `performanceFeePercent` when no
+     * change is pending.
      */
     nextEpochPerformanceFeePercent: number;
     /** Raw `TrancheData` for power-users. */

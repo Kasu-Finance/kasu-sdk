@@ -40,6 +40,7 @@ export {
     isScheduleCurrentFor,
     offerFeePercentOf,
     pendingPerformanceFeeChange,
+    PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS,
     PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS,
     performanceFeeScheduleForEpoch,
     resolvePerformanceFee,

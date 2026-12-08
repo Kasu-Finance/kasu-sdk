@@ -955,8 +955,11 @@ export class DataService {
      * resolves the current epoch's fees uses. NEVER rejects:
      * - the subgraph not yet indexed up to the start of `currentEpoch`
      *   (`isScheduleCurrentFor`) → unknown (`unknownReason: 'stale'`);
-     * - older than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` → next-epoch
-     *   fees unknown (`nextEpochFeeFresh: false`), current ones known;
+     * - older than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` at read time
+     *   (or a clock more than `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` behind
+     *   it) → next-epoch fees unknown (`nextEpochFeeFresh: false`), current
+     *   ones known. Judged once, now: a result held or cached must be re-read
+     *   within that window and on every epoch change;
      * - any read failed (schedule, epoch start, block time) → unknown
      *   (`unreadable`), with one warning.
      * Tagged `checkedForEpoch: currentEpoch`, so it can be passed to
@@ -1017,9 +1020,9 @@ export class DataService {
      * percent (0..100): tranche override, else pool override, else global.
      * `NaN` when it cannot be resolved. Pass the current epoch for the fee
      * charged now and the current epoch + 1 for the next one. Rejects when
-     * the schedule read fails. It reads the UNCHECKED schedule (it does not
-     * know the current epoch); `kasu.strategies.getTranchePerformanceFee`
-     * applies the checks.
+     * the schedule read fails. A RAW lookup (`resolvePerformanceFee`) for
+     * any epoch, history included: NO staleness check — for the fee in force
+     * now use `kasu.strategies.getTranchePerformanceFee`.
      *
      * @param poolId the lending pool address (any case).
      * @param trancheId the tranche address (any case).

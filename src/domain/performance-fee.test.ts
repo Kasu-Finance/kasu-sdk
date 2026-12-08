@@ -7,6 +7,7 @@ import {
     isScheduleCurrentFor,
     offerFeePercentOf,
     pendingPerformanceFeeChange,
+    PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS,
     PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS,
     PerformanceFeeSchedule,
     performanceFeeScheduleForEpoch,
@@ -201,8 +202,15 @@ describe('resolvePerformanceFee — the README resolution rule', () => {
 });
 
 describe('tranchePerformanceFee / pendingPerformanceFeeChange', () => {
+    /** As `getCurrentPerformanceFeeSchedule(CURRENT)` returns a fresh one. */
+    const checkedFor = (s: PerformanceFeeSchedule): PerformanceFeeSchedule => ({
+        ...s,
+        checkedForEpoch: CURRENT,
+        nextEpochFeeFresh: true,
+    });
+
     it('nothing pending → current equals next, no change', () => {
-        const s = schedule({ tranche: [set(JUNIOR, 100, 20)] });
+        const s = checkedFor(schedule({ tranche: [set(JUNIOR, 100, 20)] }));
         expect(tranchePerformanceFee(s, POOL, JUNIOR, CURRENT)).toEqual({
             epoch: CURRENT,
             currentPercent: 20,
@@ -212,10 +220,12 @@ describe('tranchePerformanceFee / pendingPerformanceFeeChange', () => {
     });
 
     it('a change scheduled for the next epoch is pending', () => {
-        const s = schedule({
-            tranche: [set(JUNIOR, CURRENT + 1, 20)],
-            pool: [set(POOL, CURRENT + 1, 17)],
-        });
+        const s = checkedFor(
+            schedule({
+                tranche: [set(JUNIOR, CURRENT + 1, 20)],
+                pool: [set(POOL, CURRENT + 1, 17)],
+            }),
+        );
         expect(pendingPerformanceFeeChange(s, POOL, JUNIOR, CURRENT)).toEqual({
             current: 10,
             next: 20,
@@ -227,19 +237,21 @@ describe('tranchePerformanceFee / pendingPerformanceFeeChange', () => {
     });
 
     it('a future checkpoint restating the fee in force is NOT a pending change', () => {
-        const s = schedule({
-            tranche: [set(JUNIOR, 100, 20), set(JUNIOR, CURRENT + 1, 20)],
-            pool: [set(POOL, CURRENT + 1, 10)],
-        });
+        const s = checkedFor(
+            schedule({
+                tranche: [set(JUNIOR, 100, 20), set(JUNIOR, CURRENT + 1, 20)],
+                pool: [set(POOL, CURRENT + 1, 10)],
+            }),
+        );
         expect(pendingPerformanceFeeChange(s, POOL, JUNIOR, CURRENT)).toBeNull();
         // The pool restates the base fee 10: Mezzanine has nothing pending.
         expect(pendingPerformanceFeeChange(s, POOL, MEZZ, CURRENT)).toBeNull();
     });
 
     it('clearing an override at the next epoch is a pending change when the fee differs', () => {
-        const s = schedule({
-            tranche: [set(JUNIOR, 100, 20), cleared(JUNIOR, CURRENT + 1)],
-        });
+        const s = checkedFor(
+            schedule({ tranche: [set(JUNIOR, 100, 20), cleared(JUNIOR, CURRENT + 1)] }),
+        );
         expect(pendingPerformanceFeeChange(s, POOL, JUNIOR, CURRENT)).toEqual({
             current: 20,
             next: 10,
@@ -247,12 +259,35 @@ describe('tranchePerformanceFee / pendingPerformanceFeeChange', () => {
     });
 
     it('an unknown fee is not announced as a change', () => {
-        const s = schedule({
-            baseFeeKnown: false,
-            tranche: [set(JUNIOR, CURRENT + 1, 20)],
-        });
+        const s = checkedFor(
+            schedule({ baseFeeKnown: false, tranche: [set(JUNIOR, CURRENT + 1, 20)] }),
+        );
         expect(pendingPerformanceFeeChange(s, POOL, JUNIOR, CURRENT)).toBeNull();
-        expect(tranchePerformanceFee(s, POOL, JUNIOR, CURRENT).currentPercent).toBeNaN();
+        const fee = tranchePerformanceFee(s, POOL, JUNIOR, CURRENT);
+        expect(fee.currentPercent).toBeNaN();
+        expect(fee.unknownReason).toBe('base-fee-unknown');
+    });
+
+    it('a RAW (untagged) schedule: both fees NaN, unchecked — resolvePerformanceFee still looks up', () => {
+        const raw = schedule({ tranche: [set(JUNIOR, 100, 20), set(JUNIOR, CURRENT + 1, 25)] });
+        expect(tranchePerformanceFee(raw, POOL, JUNIOR, CURRENT)).toEqual({
+            epoch: CURRENT,
+            currentPercent: NaN,
+            nextPercent: NaN,
+            unknownReason: 'unchecked',
+        });
+        expect(pendingPerformanceFeeChange(raw, POOL, JUNIOR, CURRENT)).toBeNull();
+        // The raw building block: no checks, any epoch.
+        expect(resolvePerformanceFee(raw, POOL, JUNIOR, CURRENT)).toBe(20);
+        expect(resolvePerformanceFee(raw, POOL, JUNIOR, CURRENT + 1)).toBe(25);
+    });
+
+    it('tagged for the epoch but with no freshness flag: the next fee is NaN (stale)', () => {
+        const noFlag = { ...schedule({ tranche: [set(JUNIOR, 100, 20)] }), checkedForEpoch: CURRENT };
+        const fee = tranchePerformanceFee(noFlag, POOL, JUNIOR, CURRENT);
+        expect(fee.currentPercent).toBe(20);
+        expect(fee.nextPercent).toBeNaN();
+        expect(fee.unknownReason).toBe('stale');
     });
 });
 
@@ -329,8 +364,15 @@ describe('isNextEpochFeeFresh — the next-epoch fee is never final', () => {
         expect(isNextEpochFeeFresh(s, AS_OF + MAX)).toBe(true);
         expect(isNextEpochFeeFresh(s, AS_OF + MAX + 1)).toBe(false);
     });
-    it('a clock behind the subgraph → fresh; no asOfTimestamp or no clock → not', () => {
+    it('a clock behind the subgraph: up to the skew → fresh; further → not', () => {
+        const SKEW = PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS;
+        expect(SKEW).toBe(300);
         expect(isNextEpochFeeFresh(s, AS_OF - 10)).toBe(true);
+        expect(isNextEpochFeeFresh(s, AS_OF - 299)).toBe(true);
+        expect(isNextEpochFeeFresh(s, AS_OF - SKEW)).toBe(true);
+        expect(isNextEpochFeeFresh(s, AS_OF - SKEW - 1)).toBe(false);
+    });
+    it('no asOfTimestamp or no clock → not fresh', () => {
         expect(isNextEpochFeeFresh(schedule(), AS_OF)).toBe(false);
         expect(isNextEpochFeeFresh(s, NaN)).toBe(false);
     });

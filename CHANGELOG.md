@@ -37,8 +37,12 @@ every fee field is `NaN` (see "When the schedule is unreadable or stale").
   next epoch, where every change starts.
 - The current-epoch fee is FINAL once the subgraph has indexed up to the
   epoch start. The next-epoch fee is never final: it is "as of
-  `asOfTimestamp`", and unknown once the schedule is older than
-  `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (3600 s).
+  `asOfTimestamp`", and `NaN` when the schedule was more than an hour old at
+  read time (`PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, 3600 s; a clock
+  more than `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`, 300 s, behind the
+  subgraph is not trusted either). A result you hold or cache must be re-read
+  within that window and on every epoch change: the SDK cannot age a value
+  you already hold.
 - A late clearing charges the fee of the epoch it CLEARS, so right after a
   change a weekly projection can be one epoch's fee off.
 
@@ -64,7 +68,8 @@ The CURRENT epoch's fees need the subgraph indexed up to the epoch start —
 (`isScheduleCurrentFor`) — else every fee is unknown (`stale`). `asOfTimestamp`
 is `_meta.block.timestamp`, or the chain's time of `_meta.block.number` when
 the subgraph reports `null` (a version still syncing). The NEXT epoch's fees
-are also unknown when `now − asOfTimestamp > 3600 s`.
+are also `NaN` when the schedule was more than an hour old at read time
+(judged once, when it is read).
 
 | Read | Unreadable | Stale |
 | --- | --- | --- |
@@ -75,7 +80,7 @@ are also unknown when `now − asOfTimestamp > 3600 s`.
 | `Locking.calculateUserLockProjectedProtocolFeeRewards` | `NaN` | `NaN` (also when only the next-epoch fee is too old) |
 | `Portfolio.calculateWeeklyProtocolFees` (pure) | `NaN` for an unknown schedule, and for one not checked for its `epochId` | — |
 | `kasu.strategies.getTranchePerformanceFee` | Rejects | Both fees `NaN`, `unknownReason: 'stale'` (only `nextPercent` when just the next-epoch fee is too old) |
-| `DataService.getPerformanceFeeSchedule`, `DataService.getTranchePerformanceFee` | Reject | No check (they do not know the current epoch) |
+| `DataService.getPerformanceFeeSchedule`, `DataService.getTranchePerformanceFee` | Reject | No staleness check — a raw lookup for any epoch, history included. For the fee in force now use `kasu.strategies.getTranchePerformanceFee` |
 
 A schedule passed to `getPoolOverview` / `getPortfolioSummary` must come
 from `getCurrentPerformanceFeeSchedule(epoch)` for THAT epoch: an untagged
@@ -88,12 +93,15 @@ epoch gives unknown fees (`unchecked`). Never the old global fee.
   trancheId, epoch)` (tranche override → pool override → global checkpoint →
   base fee, each the entry with the largest `startEpoch <= epoch`; a cleared
   override falls through; a set 0 is 0%; an unknown base that is needed is
-  `NaN`; addresses compare case-insensitively), `tranchePerformanceFee`
-  (current and next epoch, with `unknownReason`),
+  `NaN`; addresses compare case-insensitively; a raw lookup with no checks),
+  `tranchePerformanceFee` (current and next epoch, with `unknownReason`; only
+  from a schedule checked for that epoch — a raw one gives `NaN`,
+  `unchecked`),
   `pendingPerformanceFeeChange` (`{ current, next }` only when they differ),
   `feePercentOf` (held-now fee), `offerFeePercentOf` (offered fee),
   `isScheduleCurrentFor`, `isNextEpochFeeFresh`,
   `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (3600),
+  `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300),
   `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`,
   `unknownPerformanceFeeSchedule`; types `PerformanceFeeSchedule` (with
   `asOfBlock`, `asOfTimestamp`, `checkedForEpoch`, `nextEpochFeeFresh`,
