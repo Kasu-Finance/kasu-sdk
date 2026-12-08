@@ -225,6 +225,7 @@ function harness(answer: (document: string) => unknown): {
             _graph: unknown;
             _systemVariablesAbi: unknown;
             _nowMs: unknown;
+            _provider: unknown;
         };
     };
     internals._graph = { request };
@@ -232,6 +233,11 @@ function harness(answer: (document: string) => unknown): {
     // Epoch 10 started at EPOCH_10_START; the subgraph is indexed past it.
     // The clock: two minutes after the subgraph's block.
     internals._dataService._nowMs = (): number => (EPOCH_10_START + 120) * 1000;
+    // The chain agrees with the local clock (no network in a unit test).
+    internals._dataService._provider = {
+        getBlock: (): Promise<{ timestamp: number }> =>
+            Promise.resolve({ timestamp: EPOCH_10_START + 120 }),
+    };
     internals._dataService._systemVariablesAbi = {
         epochStartTimestamp: (): Promise<BigNumber> =>
             Promise.resolve(BigNumber.from(EPOCH_10_START)),
@@ -296,6 +302,40 @@ describe('UserLending.getUserRequests — the tranche performance fee', () => {
         expect(deposit.performanceFeePercent).toBe(10);
         expect(deposit.nextEpochPerformanceFeePercent).toBe(20);
         expect(deposit.events.map((e) => e.performanceFeePercent)).toEqual([10]);
+    });
+
+    it("a sentinel epoch ('0') keeps the requests; every fee is NaN (not-current-epoch)", async () => {
+        const { lending } = harness((document) => {
+            if (document === performanceFeeScheduleQuery) return FEE_SCHEDULE;
+            if (document !== userRequestsQuery) throw new Error('unexpected query');
+            return structuredClone({ userRequests: [FIXED_TERM_DEPOSIT] });
+        });
+        // epochStartTimestamp(0) is epoch 0's start, years before now.
+        (
+            lending as unknown as {
+                _dataService: { _systemVariablesAbi: unknown };
+            }
+        )._dataService._systemVariablesAbi = {
+            epochStartTimestamp: (epoch: number): Promise<BigNumber> =>
+                Promise.resolve(
+                    BigNumber.from(EPOCH_10_START - (10 - Number(epoch)) * 604_800),
+                ),
+        };
+        const [deposit] = await lending.getUserRequests(USER, '0');
+        expect(deposit.requestedAmount).toBe('2000');
+        expect(deposit.performanceFeePercent).toBeNaN();
+        expect(deposit.nextEpochPerformanceFeePercent).toBeNaN();
+        expect(deposit.events[0].performanceFeePercent).toBeNaN();
+        const schedule = await (
+            lending as unknown as {
+                _dataService: {
+                    getCurrentPerformanceFeeSchedule: (e: string) => Promise<{
+                        unknownReason?: string;
+                    }>;
+                };
+            }
+        )._dataService.getCurrentPerformanceFeeSchedule('0');
+        expect(schedule.unknownReason).toBe('not-current-epoch');
     });
 
     it('a failed schedule read keeps the requests; every fee is NaN', async () => {

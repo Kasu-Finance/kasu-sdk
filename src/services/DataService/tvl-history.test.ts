@@ -479,6 +479,12 @@ function harness(
     const currentEpochReads = jest.fn(() =>
         Promise.resolve(BigNumber.from(state.currentEpoch)),
     );
+    // No network in a unit test: the fee checks read the chain's latest
+    // block for their clock; answer it with the emulated chain's time.
+    (internals as unknown as { _provider: unknown })._provider = {
+        getBlock: (): Promise<{ timestamp: number }> =>
+            Promise.resolve({ timestamp: T0 + 10 * WEEK }),
+    };
     internals._systemVariablesAbi = {
         currentEpochNumber: currentEpochReads,
         epochStartTimestamp: (epoch: number): Promise<BigNumber> =>

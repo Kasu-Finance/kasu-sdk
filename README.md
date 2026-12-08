@@ -292,7 +292,7 @@ application formats them in its own design system and language.
 | Module               | Exports                                                                                                                                                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rates                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`                                                                                                                                  |
-| Performance fee      | `resolvePerformanceFee`, `tranchePerformanceFee`, `pendingPerformanceFeeChange`, `feePercentOf` (held now), `offerFeePercentOf` (offered), `isScheduleCurrentFor`, `isNextEpochFeeFresh`, `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`, `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`, `unknownPerformanceFeeSchedule` — the fee of a tranche for an epoch (tranche override, else pool override, else global, else the base fee; `NaN` when unknown), from the schedule `DataService.getPerformanceFeeSchedule()` reads |
+| Performance fee      | `resolvePerformanceFee`, `tranchePerformanceFee`, `pendingPerformanceFeeChange`, `feePercentOf` (held now), `offerFeePercentOf` (offered), `isScheduleCurrentFor`, `isNextEpochFeeFresh`, `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`, `isCurrentEpochByClock`, `EPOCH_DURATION_SECONDS`, `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`, `unknownPerformanceFeeSchedule` — the fee of a tranche for an epoch (tranche override, else pool override, else global, else the base fee; `NaN` when unknown), from the schedule `DataService.getPerformanceFeeSchedule()` reads |
 | Tranches             | `trancheHasCapacity`, `poolAllTranchesFull`, `derivePoolStatus`, `trancheRiskRank`, `compareTrancheSeniority`, `pickDefaultTrancheId`, `trancheApyBounds`, `netTrancheApyBounds`, `MIN_TRANCHE_CAPACITY` |
 | Deposit bounds       | `resolveDepositBounds`, `resolveBoundShortcuts`, `isBelowMinimumCapacity`, `parseTrancheBound`, `floorToCents`, `ceilToCents`                                                                            |
 | Pools                | `selectVisiblePools`, `poolMaxApy`, `pickHighestYieldTranche`, `maxNetRateCeiling`                                                                                                                       |
@@ -343,7 +343,11 @@ Rules worth knowing:
   cannot age a value you already hold. `getPerformanceFeeSchedule` and
   the two `getTranchePerformanceFee` methods reject on a failed read instead.
   A schedule passed to `getPoolOverview` / `getPortfolioSummary` must be the
-  one `getCurrentPerformanceFeeSchedule(epoch)` returned for that epoch. A late
+  one `getCurrentPerformanceFeeSchedule(epoch)` returned for that epoch. Fees
+  are given only when the `epochId` passed is the current epoch (a sentinel
+  such as `'0'` gives `NaN`, `not-current-epoch`), judged by a clock anchored
+  to the chain's latest block, so a device clock that is off does not hide
+  the rates. A late
   clearing charges the fee of the epoch it clears, so a weekly projection can
   be one epoch's fee off right after a change. `getPerformanceFee()` /
   `getPerformanceFeePercent()` are deprecated: they return the latest GLOBAL

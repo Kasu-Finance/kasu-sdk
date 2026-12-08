@@ -33,6 +33,8 @@
  * caller's (`UserLending.getCurrentEpoch()`).
  */
 
+import { SECONDS_PER_WEEK } from './yields';
+
 /**
  * A global fee change: from `startEpoch` on, the global fee is `feePercent`.
  * Global checkpoints are never "cleared" — only overrides are.
@@ -121,6 +123,8 @@ export interface PerformanceFeeSchedule {
  *   epoch, or (next-epoch fee only) the schedule is older than
  *   `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`;
  * - `unchecked` — a schedule passed in was not checked for this epoch;
+ * - `not-current-epoch` — the epoch asked for is not the current one by the
+ *   clock (a past, future or sentinel epoch such as `'0'`);
  * - `base-fee-unknown` — the resolution needed the base fee and the subgraph
  *   could not derive it;
  * - `invalid` — a fee outside 0..100, or an ambiguous schedule.
@@ -129,6 +133,7 @@ export type PerformanceFeeUnknownReason =
     | 'unreadable'
     | 'stale'
     | 'unchecked'
+    | 'not-current-epoch'
     | 'base-fee-unknown'
     | 'invalid';
 
@@ -233,11 +238,49 @@ export function unknownPerformanceFeeSchedule(
 }
 
 /**
+ * The length of an epoch, seconds: `SystemVariables.epochDuration()` (one
+ * week on every deployment; the same figure as `SECONDS_PER_WEEK`).
+ */
+export const EPOCH_DURATION_SECONDS = SECONDS_PER_WEEK;
+
+/**
+ * Is the epoch that starts at `epochStartTimestamp` the CURRENT one by the
+ * clock?
+ *
+ * ```
+ * start − skew ≤ nowSeconds < start + EPOCH_DURATION_SECONDS + skew
+ * ```
+ *
+ * (skew = `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`). A past, future or
+ * sentinel epoch (e.g. `'0'`) is not current, so a read given one returns
+ * no fees rather than the fees of the wrong epoch.
+ */
+export function isCurrentEpochByClock(
+    epochStartTimestamp: number,
+    nowSeconds: number,
+): boolean {
+    if (!Number.isFinite(epochStartTimestamp) || epochStartTimestamp <= 0) {
+        return false;
+    }
+    if (!Number.isFinite(nowSeconds)) return false;
+    const skew = PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS;
+    return (
+        nowSeconds >= epochStartTimestamp - skew &&
+        nowSeconds < epochStartTimestamp + EPOCH_DURATION_SECONDS + skew
+    );
+}
+
+/**
  * The schedule to resolve `currentEpoch`'s fees with, tagged with the epoch
- * and the freshness of its next-epoch fees: the unknown schedule (`stale`)
- * when `isScheduleCurrentFor` fails, else `schedule` with `checkedForEpoch`
- * and `nextEpochFeeFresh` set. Pure: the epoch start and the clock are the
- * caller's.
+ * and the freshness of its next-epoch fees:
+ * - `currentEpoch` not the current epoch by the clock
+ *   (`isCurrentEpochByClock`) → the unknown schedule (`not-current-epoch`);
+ * - the subgraph not indexed up to the epoch start (`isScheduleCurrentFor`)
+ *   → the unknown schedule (`stale`);
+ * - else `schedule` with `checkedForEpoch` and `nextEpochFeeFresh` set.
+ *
+ * Pure: the epoch start and the clock are the caller's (the services use a
+ * clock anchored to the chain's latest block).
  */
 export function checkPerformanceFeeSchedule(
     schedule: PerformanceFeeSchedule,
@@ -245,6 +288,9 @@ export function checkPerformanceFeeSchedule(
     epochStartTimestamp: number,
     nowSeconds: number,
 ): PerformanceFeeSchedule {
+    if (!isCurrentEpochByClock(epochStartTimestamp, nowSeconds)) {
+        return unknownPerformanceFeeSchedule('not-current-epoch', currentEpoch);
+    }
     if (!isScheduleCurrentFor(schedule, epochStartTimestamp)) {
         return unknownPerformanceFeeSchedule('stale', currentEpoch);
     }

@@ -35,7 +35,9 @@ export {
 
 export {
     checkPerformanceFeeSchedule,
+    EPOCH_DURATION_SECONDS,
     feePercentOf,
+    isCurrentEpochByClock,
     isNextEpochFeeFresh,
     isScheduleCurrentFor,
     offerFeePercentOf,

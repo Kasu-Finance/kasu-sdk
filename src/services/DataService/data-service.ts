@@ -19,6 +19,7 @@ import {
 import { poolTvl, PoolTvlHistoryEntry } from '../../domain/pool-tvl';
 import { epochRateToApy } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
+import { ChainClock } from '../chain-clock';
 import { getSystemVariablesQuery } from '../Locking/queries';
 import { SystemVariables } from '../Locking/types';
 import { epochNumberOf, filterArray, isEmptyHistoryError } from '../shared';
@@ -113,6 +114,8 @@ export class DataService {
     private readonly _provider: Provider | undefined;
     /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
     private readonly _epochStarts = new Map<number, Promise<number>>();
+    /** Local clock + the chain's offset, for the fee freshness checks. */
+    private readonly _chainClock: ChainClock;
     /** Immutable past-block reads, kept for the life of this instance. */
     private readonly _tvlHistoryCache = new PastBlockCache();
 
@@ -125,8 +128,9 @@ export class DataService {
      * node refuses old blocks.
      */
     /**
-     * @param nowMs - the clock the next-epoch fee freshness is judged by;
-     * `Date.now` unless injected (tests).
+     * @param nowMs - the LOCAL clock the fee checks start from; `Date.now`
+     * unless injected (tests). It is anchored to the chain: the offset to the
+     * latest block's time is read at most every 10 minutes (`ChainClock`).
      */
     constructor(
         private _kasuConfig: SdkConfig,
@@ -137,6 +141,13 @@ export class DataService {
         this._provider = Signer.isSigner(signerOrProvider)
             ? signerOrProvider.provider
             : signerOrProvider;
+        this._chainClock = new ChainClock(
+            async () => {
+                if (!this._provider) throw new Error('no provider');
+                return (await this._provider.getBlock('latest')).timestamp;
+            },
+            () => this._nowMs(),
+        );
         this._externalTvlAbi = KasuPoolExternalTVLAbi__factory.connect(
             _kasuConfig.contracts.ExternalTVL,
             signerOrProvider,
@@ -612,6 +623,11 @@ export class DataService {
      * or the subgraph is behind the start of `epochId`, those fields are
      * `NaN` and the pools are still returned.
      *
+     * Fees are returned only when `epochId` is the current epoch (by the
+     * chain-anchored clock, `isCurrentEpochByClock`); for a past, future or
+     * sentinel epoch (e.g. `'0'`) the data is returned with every fee `NaN`
+     * (`not-current-epoch`).
+     *
      * @param feeSchedule optional: a schedule (or its pending read) from
      *   `getCurrentPerformanceFeeSchedule(epochId)`, so a caller that needs it
      *   again (portfolio positions) reads it once. A schedule not checked for
@@ -1063,7 +1079,7 @@ export class DataService {
         return {
             blockTimestamp: this._blockTimestamp,
             epochStartTimestamp: () => this.getEpochStartTimestamp(epoch),
-            nowSeconds: () => Math.floor(this._nowMs() / 1000),
+            nowSeconds: () => this._chainClock.nowSeconds(),
         };
     }
 
@@ -1208,6 +1224,15 @@ export class DataService {
         return filterArray(retn, id_in);
     }
 
+    /**
+     * Every tranche with its APY, deposit bounds and performance fees for
+     * `epochId`.
+     *
+     * Fees are returned only when `epochId` is the current epoch (by the
+     * chain-anchored clock, `isCurrentEpochByClock`); for a past, future or
+     * sentinel epoch (e.g. `'0'`) the data is returned with every fee `NaN`
+     * (`not-current-epoch`).
+     */
     async getPoolTranches(
         epochId: string,
         id_in?: string[],

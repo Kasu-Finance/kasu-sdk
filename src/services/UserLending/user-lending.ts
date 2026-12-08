@@ -421,6 +421,15 @@ export class UserLending {
         return await this._lendingPoolManagerAbi.claimAssets(lendingPool);
     }
 
+    /**
+     * Every request of `userAddress`, with each request's and event's
+     * tranche performance fee for `epochId`.
+     *
+     * Fees are returned only when `epochId` is the current epoch (by the
+     * chain-anchored clock, `isCurrentEpochByClock`); for a past, future or
+     * sentinel epoch (e.g. `'0'`) the data is returned with every fee `NaN`
+     * (`not-current-epoch`).
+     */
     async getUserRequests(
         userAddress: `0x${string}`,
         epochId: string,

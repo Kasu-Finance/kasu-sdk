@@ -61,6 +61,26 @@ every fee field is `NaN` (see "When the schedule is unreadable or stale").
   (`tranche.performanceFeePercent`) and call `weeklyInterest(slices)`.
 - The two breaks above.
 
+### Fees only for the current epoch, by a clock anchored to the chain
+
+- **Fees only for the current epoch.** Every read that resolves fees for an
+  `epochId` (`getPoolOverview`, `getPoolTranches`, `getUserRequests`,
+  `getPortfolioSummary`, the locking projection) gives them only when that
+  epoch IS the current one by the clock: `start − 300 s ≤ now < start +
+  EPOCH_DURATION_SECONDS + 300 s` (`isCurrentEpochByClock`). For a past,
+  future or sentinel epoch — e.g. `getUserRequests(address, '0')` — the data
+  is returned with every fee `NaN` (`unknownReason: 'not-current-epoch'`),
+  never the fees of the wrong epoch. Every SDK facade passes the current
+  epoch.
+- **A clock anchored to the chain.** Every freshness and current-epoch
+  decision uses the local clock PLUS the offset `chainTime − localTime`, taken
+  from the provider's latest block (`ChainClock`): read on first need,
+  refreshed at most every 10 minutes per service instance (one
+  `getBlock('latest')`), the pending read shared. A failed read is not kept:
+  that call falls back to the local clock (the ±300 s skew and 3600 s age
+  bounds still apply), and the next call reads again. A browser or phone
+  clock hours off therefore no longer makes every offered rate unknown.
+
 ### When the schedule is unreadable or stale
 
 The CURRENT epoch's fees need the subgraph indexed up to the epoch start —
@@ -101,12 +121,13 @@ epoch gives unknown fees (`unchecked`). Never the old global fee.
   `feePercentOf` (held-now fee), `offerFeePercentOf` (offered fee),
   `isScheduleCurrentFor`, `isNextEpochFeeFresh`,
   `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (3600),
-  `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300),
+  `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300), `isCurrentEpochByClock`,
+  `EPOCH_DURATION_SECONDS` (604 800, `SystemVariables.epochDuration()`),
   `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`,
   `unknownPerformanceFeeSchedule`; types `PerformanceFeeSchedule` (with
   `asOfBlock`, `asOfTimestamp`, `checkedForEpoch`, `nextEpochFeeFresh`,
   `unknownReason`), `PerformanceFeeUnknownReason` (`'unreadable' | 'stale' |
-  'unchecked' | 'base-fee-unknown' | 'invalid'`),
+  'unchecked' | 'not-current-epoch' | 'base-fee-unknown' | 'invalid'`),
   `GlobalPerformanceFeeCheckpoint`, `ScopedPerformanceFeeCheckpoint`,
   `TranchePerformanceFee` (`{ epoch, currentPercent, nextPercent,
   unknownReason? }`), `PendingPerformanceFeeChange`.
@@ -128,8 +149,9 @@ epoch gives unknown fees (`unchecked`). Never the old global fee.
   positions and the summary).
 - Optional third parameter `feeSchedule` on `DataService.getPoolOverview` and
   fourth on `Portfolio.getPortfolioSummary` (a schedule or its pending read);
-  optional clock parameters `nowMs` on the `DataService` (4th) and
-  `KSULocking` (3rd) constructors, default `Date.now`.
+  optional LOCAL clock parameters `nowMs` on the `DataService` (4th) and
+  `KSULocking` (3rd) constructors, default `Date.now`, anchored to the chain
+  as above.
 - `BestTranche.netApy`; optional `InterestSlice.feePercent`.
 
 ### Changed

@@ -2,7 +2,9 @@ import { PoolOverview, TrancheData } from '../services/DataService/types';
 
 import {
     checkPerformanceFeeSchedule,
+    EPOCH_DURATION_SECONDS,
     feePercentOf,
+    isCurrentEpochByClock,
     isNextEpochFeeFresh,
     isScheduleCurrentFor,
     offerFeePercentOf,
@@ -349,6 +351,52 @@ describe('isScheduleCurrentFor — the subgraph has indexed up to the epoch star
         expect(fees.currentPercent).toBeNaN();
         expect(fees.nextPercent).toBeNaN();
         expect(fees.unknownReason).toBe('stale');
+    });
+});
+
+describe('isCurrentEpochByClock — fees only for the epoch the clock is in', () => {
+    const START = 1_800_000_000;
+    const SKEW = PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS;
+
+    it('the epoch is one week', () => {
+        expect(EPOCH_DURATION_SECONDS).toBe(604_800);
+    });
+    it('exactly at the start → current', () => {
+        expect(isCurrentEpochByClock(START, START)).toBe(true);
+    });
+    it('the last second of the epoch → current', () => {
+        expect(isCurrentEpochByClock(START, START + EPOCH_DURATION_SECONDS - 1)).toBe(true);
+    });
+    it('within the skew after the end → current; at end + skew → NOT current', () => {
+        expect(isCurrentEpochByClock(START, START + EPOCH_DURATION_SECONDS + SKEW - 1)).toBe(true);
+        expect(isCurrentEpochByClock(START, START + EPOCH_DURATION_SECONDS + SKEW)).toBe(false);
+    });
+    it('within the skew before the start → current; further → NOT current', () => {
+        expect(isCurrentEpochByClock(START, START - SKEW)).toBe(true);
+        expect(isCurrentEpochByClock(START, START - SKEW - 1)).toBe(false);
+    });
+    it('an unusable start or clock → NOT current', () => {
+        expect(isCurrentEpochByClock(NaN, START)).toBe(false);
+        expect(isCurrentEpochByClock(0, START)).toBe(false);
+        expect(isCurrentEpochByClock(START, NaN)).toBe(false);
+    });
+
+    it('checkPerformanceFeeSchedule: a past epoch (0) today → unknown (not-current-epoch), every fee NaN', () => {
+        const today = START + 3 * 86_400;
+        const read = schedule({ asOfTimestamp: today - 60, tranche: [set(JUNIOR, 100, 20)] });
+        const epoch0Start = START - CURRENT * EPOCH_DURATION_SECONDS;
+        const checked = checkPerformanceFeeSchedule(read, 0, epoch0Start, today);
+        expect(checked.unknownReason).toBe('not-current-epoch');
+        expect(checked.checkedForEpoch).toBe(0);
+        expect(tranchePerformanceFee(checked, POOL, JUNIOR, 0)).toEqual({
+            epoch: 0,
+            currentPercent: NaN,
+            nextPercent: NaN,
+            unknownReason: 'not-current-epoch',
+        });
+        // The current epoch, same clock → known.
+        const current = checkPerformanceFeeSchedule(read, CURRENT, START, today);
+        expect(tranchePerformanceFee(current, POOL, JUNIOR, CURRENT).currentPercent).toBe(20);
     });
 });
 

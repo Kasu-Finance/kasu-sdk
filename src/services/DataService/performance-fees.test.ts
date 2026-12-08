@@ -26,10 +26,18 @@ const WEEK = 604_800;
 /** Epoch 120 starts here (synthetic); epoch n starts (n − 120) weeks later. */
 const START_120 = 1_800_000_000;
 const epochStart = (epoch: number): number => START_120 + (epoch - 120) * WEEK;
-/** Default `_meta`: well inside epoch 121, so 120 and 121 are both current. */
-const META_DEFAULT = { number: 5000, timestamp: epochStart(121) + 3 * 86_400 };
-/** The injected clock: one minute after the subgraph's block. */
-const NOW = META_DEFAULT.timestamp + 60;
+/** "True now" by default: three days into epoch 120, the current epoch. */
+const DEFAULT_NOW = epochStart(120) + 3 * 86_400;
+/** Default `_meta`: the subgraph one minute behind. */
+const META_DEFAULT = { number: 5000, timestamp: DEFAULT_NOW - 60 };
+/** The chain's latest block time ("true now"); tests move it. */
+let chainNow = DEFAULT_NOW;
+/** The device's local clock; equal to the chain's unless a test skews it. */
+let localNow = DEFAULT_NOW;
+beforeEach(() => {
+    chainNow = DEFAULT_NOW;
+    localNow = DEFAULT_NOW;
+});
 
 interface Row {
     id: string;
@@ -334,6 +342,14 @@ function lendingPool(): unknown {
     };
 }
 
+/** The same first page, with `_meta` one minute behind `chainNow`. */
+function atChainNow(page: unknown): unknown {
+    return {
+        ...(page as Record<string, unknown>),
+        _meta: { block: { number: META_DEFAULT.number, timestamp: chainNow - 60 } },
+    };
+}
+
 /** Epoch 120 is current; the owner's 20 / 17 / 15 starts at 121. */
 const SCHEDULE_PENDING = firstPage({
     pool: [row('POOL', POOL, 121, '17')],
@@ -343,8 +359,12 @@ const SCHEDULE_PENDING = firstPage({
 const epochStartReads = jest.fn((epoch: number): Promise<BigNumber> =>
     Promise.resolve(BigNumber.from(epochStart(Number(epoch)))),
 );
-const blockReads = jest.fn((blockNumber: number) =>
-    Promise.resolve({ number: blockNumber, timestamp: META_DEFAULT.timestamp }),
+const blockReads = jest.fn((block: number | string) =>
+    Promise.resolve(
+        block === 'latest'
+            ? { number: 9999, timestamp: chainNow }
+            : { number: block, timestamp: META_DEFAULT.timestamp },
+    ),
 );
 
 function service(answer: (document: string) => unknown): {
@@ -370,7 +390,7 @@ function service(answer: (document: string) => unknown): {
     internals._graph = { request };
     internals._systemVariablesAbi = { epochStartTimestamp: epochStartReads };
     internals._provider = { getBlock: blockReads };
-    internals._nowMs = (): number => NOW * 1000;
+    internals._nowMs = (): number => localNow * 1000;
     internals.getOffChainTvl = (): Promise<Map<string, string>> =>
         Promise.resolve(new Map());
     return { data, request };
@@ -419,7 +439,9 @@ describe('DataService — tranche performance fees', () => {
     });
 
     it('getPoolOverview: in the epoch the change starts, current and next agree', async () => {
-        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        chainNow = epochStart(121) + 3 * 86_400;
+        localNow = chainNow;
+        const { data } = service(overviewAnswer(atChainNow(SCHEDULE_PENDING)));
         const [pool] = await data.getPoolOverview('121');
         expect(feesOf(pool.tranches)).toEqual([
             [20, 20],
@@ -492,9 +514,11 @@ describe('DataService — tranche performance fees', () => {
     });
 
     it('getPoolOverview: an old schedule keeps the current fee and makes the next one NaN', async () => {
+        // An hour and a second after the subgraph's block, on chain and on
+        // the device.
+        chainNow = META_DEFAULT.timestamp + PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS + 1;
+        localNow = chainNow;
         const { data } = service(overviewAnswer(SCHEDULE_PENDING));
-        (data as unknown as { _nowMs: unknown })._nowMs = (): number =>
-            (META_DEFAULT.timestamp + PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS + 1) * 1000;
         const [pool] = await data.getPoolOverview('120');
         expect(pool.tranches[0].performanceFeePercent).toBe(10);
         expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBeNaN();
@@ -612,8 +636,10 @@ describe('kasu.strategies.getTranchePerformanceFee — current vs next across a 
         await expect(
             facade(SCHEDULE_PENDING, '120').getTranchePerformanceFee(POOL, JUNIOR),
         ).resolves.toEqual({ epoch: 120, currentPercent: 10, nextPercent: 20 });
+        chainNow = epochStart(121) + 3 * 86_400;
+        localNow = chainNow;
         await expect(
-            facade(SCHEDULE_PENDING, '121').getTranchePerformanceFee(POOL, JUNIOR),
+            facade(atChainNow(SCHEDULE_PENDING), '121').getTranchePerformanceFee(POOL, JUNIOR),
         ).resolves.toEqual({ epoch: 121, currentPercent: 20, nextPercent: 20 });
     });
 
@@ -629,5 +655,77 @@ describe('kasu.strategies.getTranchePerformanceFee — current vs next across a 
         await expect(
             facade(new Error('down'), '120').getTranchePerformanceFee(POOL, JUNIOR),
         ).rejects.toThrow('down');
+    });
+});
+
+describe('the chain-anchored clock (DataService)', () => {
+    beforeEach(quiet);
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+        ['2 h behind', -7200],
+        ['2 h ahead', 7200],
+    ])('a device clock %s, chain at true now → the next-epoch fee is still known', async (_label, skew) => {
+        localNow = DEFAULT_NOW + skew;
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        const [pool] = await data.getPoolOverview('120');
+        expect(pool.tranches[0].performanceFeePercent).toBe(10);
+        expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBe(20);
+    });
+
+    it('a failed latest-block read → the local clock is used for that call', async () => {
+        localNow = DEFAULT_NOW - 7200; // 2 h behind: fresh only if anchored
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        blockReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
+        const [pool] = await data.getPoolOverview('120');
+        // Local clock 2 h behind the subgraph's block: beyond the skew bound.
+        expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBeNaN();
+        // The failure was not kept: the next call reads the chain again.
+        const [again] = await data.getPoolOverview('120');
+        expect(again.tranches[0].nextEpochPerformanceFeePercent).toBe(20);
+    });
+
+    it('the offset is read once, and refreshed after 10 minutes — not before', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        blockReads.mockClear();
+        const latestReads = (): number =>
+            blockReads.mock.calls.filter(([block]) => block === 'latest').length;
+        await data.getPoolOverview('120');
+        await data.getPoolOverview('120');
+        expect(latestReads()).toBe(1);
+        localNow += 599;
+        chainNow += 599;
+        await data.getPoolOverview('120');
+        expect(latestReads()).toBe(1);
+        localNow += 1;
+        chainNow += 1;
+        await data.getPoolOverview('120');
+        expect(latestReads()).toBe(2);
+    });
+});
+
+describe('fees only for the current epoch (DataService)', () => {
+    beforeEach(quiet);
+    afterEach(() => jest.restoreAllMocks());
+
+    it('epoch 0 passed today → data returned, every fee NaN (not-current-epoch)', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        const [pool] = await data.getPoolOverview('0');
+        expect(pool.tranches).toHaveLength(3);
+        for (const t of pool.tranches) {
+            expect(t.performanceFeePercent).toBeNaN();
+            expect(t.nextEpochPerformanceFeePercent).toBeNaN();
+        }
+        expect((await data.getCurrentPerformanceFeeSchedule('0')).unknownReason).toBe(
+            'not-current-epoch',
+        );
+    });
+
+    it('a future epoch → every fee NaN; the current epoch → known', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        const [future] = await data.getPoolOverview('125');
+        expect(future.tranches[0].performanceFeePercent).toBeNaN();
+        const [current] = await data.getPoolOverview('120');
+        expect(current.tranches[0].performanceFeePercent).toBe(10);
     });
 });

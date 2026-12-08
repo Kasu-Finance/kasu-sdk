@@ -21,6 +21,7 @@ import { MAX_ADDITIONAL_LOYALTY_LEVELS } from '../../domain/loyalty';
 import { tranchePerformanceFee } from '../../domain/performance-fee';
 import { epochRateToApy, EPOCHS_IN_YEAR } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
+import { ChainClock } from '../chain-clock';
 import { fetchCurrentPerformanceFeeSchedule } from '../DataService/performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
@@ -76,10 +77,12 @@ export class KSULocking {
     private readonly _provider: Provider | undefined;
     /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
     private readonly _epochStarts = new Map<number, Promise<number>>();
+    /** Local clock + the chain's offset, for the fee freshness checks. */
+    private readonly _chainClock: ChainClock;
 
     /**
-     * @param nowMs - the clock the next-epoch fee freshness is judged by;
-     * `Date.now` unless injected (tests).
+     * @param nowMs - the LOCAL clock the fee checks start from; `Date.now`
+     * unless injected (tests). It is anchored to the chain (`ChainClock`).
      */
     constructor(
         private _kasuConfig: SdkConfig,
@@ -89,6 +92,13 @@ export class KSULocking {
         this._provider = Signer.isSigner(signerOrProvider)
             ? signerOrProvider.provider
             : signerOrProvider;
+        this._chainClock = new ChainClock(
+            async () => {
+                if (!this._provider) throw new Error('no provider');
+                return (await this._provider.getBlock('latest')).timestamp;
+            },
+            () => this._nowMs(),
+        );
         this._isLiteDeployment = _kasuConfig.isLiteDeployment;
 
         this._contractAbi = IKSULockingAbi__factory.connect(
@@ -257,7 +267,7 @@ export class KSULocking {
                         .timestamp;
                 },
                 epochStartTimestamp: () => this._epochStartTimestamp(epoch),
-                nowSeconds: () => Math.floor(this._nowMs() / 1000),
+                nowSeconds: () => this._chainClock.nowSeconds(),
             }),
             request<TrancheSubgraphResult>(getAllTranchesQuery, {
                 unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,

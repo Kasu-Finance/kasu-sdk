@@ -250,8 +250,10 @@ function safeInteger(raw: unknown): number | undefined {
 /**
  * The schedule CHECKED for `currentEpoch` (`checkPerformanceFeeSchedule`):
  * tagged `checkedForEpoch`, the next-epoch fees marked stale when older than
- * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, and unknown (`stale`) when the
- * subgraph has not indexed up to the epoch start. Rejects when a read fails.
+ * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, unknown (`not-current-epoch`)
+ * when `currentEpoch` is not the current epoch by the clock, and unknown
+ * (`stale`) when the subgraph has not indexed up to the epoch start. Rejects
+ * when a read fails.
  */
 export async function fetchCheckedPerformanceFeeSchedule(
     request: PerformanceFeeGraphRequest,
@@ -259,19 +261,23 @@ export async function fetchCheckedPerformanceFeeSchedule(
     reads: PerformanceFeeReadOptions & {
         /** `SystemVariables.epochStartTimestamp(currentEpoch)`, unix seconds. */
         epochStartTimestamp: () => Promise<number>;
-        /** The clock, unix SECONDS. */
-        nowSeconds: () => number;
+        /**
+         * The clock, unix SECONDS — the services pass a chain-anchored one
+         * (`ChainClock`). Never rejects.
+         */
+        nowSeconds: () => number | Promise<number>;
     },
 ): Promise<PerformanceFeeSchedule> {
-    const [schedule, epochStart] = await Promise.all([
+    const [schedule, epochStart, nowSeconds] = await Promise.all([
         fetchPerformanceFeeSchedule(request, reads),
         reads.epochStartTimestamp(),
+        reads.nowSeconds(),
     ]);
     const checked = checkPerformanceFeeSchedule(
         schedule,
         currentEpoch,
         epochStart,
-        reads.nowSeconds(),
+        nowSeconds,
     );
     if (checked.unknownReason === 'stale') {
         console.warn(
@@ -279,6 +285,8 @@ export async function fetchCheckedPerformanceFeeSchedule(
             { asOfTimestamp: schedule.asOfTimestamp, epochStart },
         );
     }
+    // 'not-current-epoch' is the caller passing a past, future or sentinel
+    // epoch: no warning — the fees are simply not given for it.
     return checked;
 }
 
