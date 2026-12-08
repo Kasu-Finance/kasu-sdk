@@ -107,8 +107,11 @@ export interface UserRequestEvent {
     /** The event tranche's GROSS base APY (0..1 fraction). */
     apy: string;
     /**
-     * The performance fee of the event's tranche (`trancheId`) in the epoch
-     * the call was made for, percent 0..100. `NaN` = unknown.
+     * The CURRENT epoch's performance fee of the event's tranche
+     * (`trancheId`) — the epoch the call was made for — percent 0..100. NOT
+     * the fee charged in the event's own epoch (`epochId`): for that, read
+     * the subgraph's `LendingPoolTrancheEpochPerformanceFee`, or
+     * `resolveTranchePerformanceFeeRaw`. `NaN` = unknown.
      */
     performanceFeePercent: number;
     epochId: string;

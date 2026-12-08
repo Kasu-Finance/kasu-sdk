@@ -64,12 +64,16 @@ every fee field is `NaN` (see "When the schedule is unreadable or stale").
 ### Fees only for the chain's current epoch, judged by the chain's time
 
 The fee checks keep no clock of their own. Each read that resolves fees asks
-the CHAIN, at read time, for two facts and uses only those
-(`DataService.readChainNow()`): `SystemVariables.currentEpochNumber()` — the
-epoch the chain is in — and the latest block's timestamp — "now". The two
-are read in parallel (one round trip; XDC has no Multicall3, so two calls),
-alongside the subgraph schedule, each bounded by a 10 s timeout so a hanging
-RPC takes the failure path.
+the CHAIN, at read time, for two facts and uses only those:
+`SystemVariables.currentEpochNumber()` — the epoch the chain is in — and the
+latest block's timestamp — "now". The two are read in parallel (one round
+trip; XDC has no Multicall3, so two calls), alongside the subgraph schedule,
+each bounded by a 10 s timeout so a hanging RPC takes the failure path. The
+whole subgraph schedule read (first request and pages) is bounded by 20 s:
+past it, a read that carries fees as fields returns its data with every fee
+`NaN` (`unreadable`), and an explicit schedule read rejects. A chain read is
+never accepted from the caller: each read takes its own, fresh, so a held
+one cannot be replayed into a later read.
 
 - **The epoch passed ≠ the chain's current epoch** → every fee `NaN`
   (`'not-current-epoch'`); the data is still returned. A past, future or
@@ -126,7 +130,7 @@ are also `NaN` when the schedule was more than an hour old at read time
 | `Locking.calculateUserLockProjectedProtocolFeeRewards` | `NaN` | `NaN` (also when only the next-epoch fee is too old) |
 | `Portfolio.calculateWeeklyProtocolFees` (pure) | `NaN` for an unknown schedule, and for one not checked for its `epochId` | — |
 | `kasu.strategies.getTranchePerformanceFee` | Rejects | Both fees `NaN`, `unknownReason: 'stale'` (only `nextPercent` when just the next-epoch fee is too old) |
-| `DataService.getPerformanceFeeSchedule`, `DataService.getTranchePerformanceFee` | Reject | No staleness check — a raw lookup for any epoch, history included. For the fee in force now use `kasu.strategies.getTranchePerformanceFee` |
+| `DataService.getPerformanceFeeSchedule`, `DataService.resolveTranchePerformanceFeeRaw` | Reject (also past the 20 s subgraph timeout) | No staleness check — a raw lookup for any epoch, history included. For the fee in force now use `kasu.strategies.getTranchePerformanceFee` |
 
 A schedule passed to `getPoolOverview` / `getPortfolioSummary` must come
 from `getCurrentPerformanceFeeSchedule(epoch)` for THAT epoch: an untagged
@@ -166,7 +170,10 @@ epoch gives unknown fees (`unchecked`). Never the old global fee.
   — checked and tagged, never rejects; `DataService.getCheckedPerformanceFeeSchedule(currentEpoch)`
   — the same, rejecting on a failed read; `DataService.getEpochStartTimestamp(epoch)`
   — read once per epoch per instance (failures retried);
-  `DataService.getTranchePerformanceFee(poolId, trancheId, epoch)`.
+  `DataService.resolveTranchePerformanceFeeRaw(poolId, trancheId, epoch)` — a
+  RAW schedule lookup for any epoch, history included, with no epoch,
+  staleness or chain check (for the fee in force use
+  `kasu.strategies.getTranchePerformanceFee`).
 - `kasu.strategies.getTranchePerformanceFee(poolId, trancheId)` →
   `{ epoch, currentPercent, nextPercent, unknownReason? }` and
   `kasu.strategies.getPerformanceFeeSchedule()`.
@@ -177,13 +184,10 @@ epoch gives unknown fees (`unchecked`). Never the old global fee.
   (`getPositions` reads it once, in parallel with the pools, for the
   positions and the summary).
 - Optional third parameter `feeSchedule` on `DataService.getPoolOverview` and
-  fourth on `Portfolio.getPortfolioSummary` (a schedule or its pending read);
-  `DataService.readChainNow()` and the type `ChainNow` (`{ epoch,
-  nowSeconds }`, `NaN` where unread); an optional `chain` parameter on
-  `DataService.getCurrentPerformanceFeeSchedule`,
-  `DataService.getCheckedPerformanceFeeSchedule` and
-  `UserLending.getUserRequests` (a `readChainNow()` result or its pending
-  read, so the chain is not asked twice).
+  fourth on `Portfolio.getPortfolioSummary` (a schedule or its pending read
+  from `getCurrentPerformanceFeeSchedule` for that epoch).
+- `prepublishOnly` deletes `dist` before building, so output of a removed
+  source file can never ship.
 - `BestTranche.netApy`; optional `InterestSlice.feePercent`.
 
 ### Changed

@@ -24,6 +24,7 @@ import { SdkConfig } from '../../sdk-config';
 import {
     fetchCurrentPerformanceFeeSchedule,
     PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS,
+    PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS,
     readChainNow,
     withTimeout,
 } from '../DataService/performance-fees';
@@ -83,6 +84,8 @@ export class KSULocking {
     private readonly _epochStarts = new Map<number, Promise<number>>();
     /** How long a chain read for the fee checks may take, milliseconds. */
     private readonly _chainReadTimeoutMs = PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS;
+    /** How long the whole fee-schedule subgraph read may take, milliseconds. */
+    private readonly _subgraphTimeoutMs = PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS;
 
     constructor(
         private _kasuConfig: SdkConfig,
@@ -251,6 +254,7 @@ export class KSULocking {
             this.lockDetails(lockPeriod),
             request<SystemVariables>(getSystemVariablesQuery),
             fetchCurrentPerformanceFeeSchedule(request, epoch, {
+                subgraphTimeoutMs: this._subgraphTimeoutMs,
                 blockTimestamp: async (blockNumber) => {
                     if (!this._provider) {
                         throw new Error('no provider to read the block time from');

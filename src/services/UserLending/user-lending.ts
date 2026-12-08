@@ -38,6 +38,7 @@ import {
     KasuDirectusClient,
 } from '../DataService/directus-client';
 import { ChainNow } from '../DataService/performance-fees';
+import { FEE_CHAIN } from '../fee-chain-internal';
 import { epochNumberOf } from '../shared';
 
 import { mapUserRequestEventType } from './helper';
@@ -429,12 +430,30 @@ export class UserLending {
      * Fees are returned only when `epochId` is the current epoch — the
      * chain's `currentEpochNumber()`, read at the same time; for a past,
      * future or sentinel epoch (e.g. `'0'`) the data is returned with every
-     * fee `NaN` (`not-current-epoch`).
-     *
-     * @param chain optional: a `DataService.readChainNow()` result (or its
-     *   pending read) the caller already has, so the chain is not asked twice.
+     * fee `NaN` (`not-current-epoch`). The chain is read for that check on
+     * every call.
      */
     async getUserRequests(
+        userAddress: `0x${string}`,
+        epochId: string,
+    ): Promise<UserRequest[]> {
+        return await this._getUserRequests(userAddress, epochId);
+    }
+
+    /**
+     * INTERNAL (see `FEE_CHAIN`): `getUserRequests` with the facade's fresh
+     * per-call chain read, so the chain is not asked twice.
+     */
+    readonly [FEE_CHAIN] = {
+        getUserRequests: (
+            userAddress: `0x${string}`,
+            epochId: string,
+            chain: ChainNow | Promise<ChainNow>,
+        ): Promise<UserRequest[]> =>
+            this._getUserRequests(userAddress, epochId, chain),
+    };
+
+    private async _getUserRequests(
         userAddress: `0x${string}`,
         epochId: string,
         chain?: ChainNow | Promise<ChainNow>,
@@ -464,7 +483,9 @@ export class UserLending {
                 : [],
             // One schedule read per call, for every request's tranche fee.
             // Never rejects: unknown (every fee NaN) when unreadable or stale.
-            this._dataService.getCurrentPerformanceFeeSchedule(epochId, chain),
+            chain === undefined
+                ? this._dataService.getCurrentPerformanceFeeSchedule(epochId)
+                : this._dataService[FEE_CHAIN].currentSchedule(epochId, chain),
         ]);
 
         const retn: UserRequest[] = [];

@@ -340,14 +340,16 @@ Rules worth knowing:
   every fee is `NaN`. The NEXT-epoch fee is never final: it is `NaN` when the
   schedule was more than an hour old at read time. A result you hold or cache
   must be re-read within that window and on every epoch change: the SDK
-  cannot age a value you already hold. `getPerformanceFeeSchedule` and
-  the two `getTranchePerformanceFee` methods reject on a failed read instead.
+  cannot age a value you already hold. `getPerformanceFeeSchedule`,
+  `kasu.strategies.getTranchePerformanceFee` and the raw
+  `DataService.resolveTranchePerformanceFeeRaw` reject on a failed read instead.
   A schedule passed to `getPoolOverview` / `getPortfolioSummary` must be the
   one `getCurrentPerformanceFeeSchedule(epoch)` returned for that epoch. Fees
   are given only when the `epochId` passed is the current epoch (a sentinel
   such as `'0'` gives `NaN`, `not-current-epoch`; so does the last 30 s of an
   epoch). Each read asks the chain itself, at read time, for its current
-  epoch and its latest block's time (one round trip, 10 s timeout) — no
+  epoch and its latest block's time (one round trip, 10 s timeout; the
+  subgraph schedule read is bounded by 20 s) — no
   device clock is used — so a clock that is off, or a device that slept,
   neither hides the rates nor shows a wrong one. When the chain cannot be
   read, the data is returned with every fee `NaN` (`clock-unavailable`). A late

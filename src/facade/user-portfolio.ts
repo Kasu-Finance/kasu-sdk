@@ -3,10 +3,12 @@ import { Provider } from '@ethersproject/providers';
 import { deriveRequestState, RequestState } from '../domain/requests';
 import { YieldHistoryEntry } from '../domain/yield-history';
 import { DataService } from '../services/DataService/data-service';
+import { FEE_CHAIN } from '../services/fee-chain-internal';
 import { Portfolio } from '../services/Portfolio/portfolio';
 import { YieldHistoryOptions } from '../services/Portfolio/yield-history';
 import { UserRequest } from '../services/UserLending/types';
 import { UserLending } from '../services/UserLending/user-lending';
+
 
 import { currentEpochAndChain } from './chain-epoch';
 import { UserPositions } from './types';
@@ -49,7 +51,7 @@ export class PortfolioFacade {
         // One schedule read for the positions and the summary, in parallel
         // with the pool read. Never rejects: fee fields are NaN when it is
         // unreadable or stale.
-        const feeSchedule = this._dataService.getCurrentPerformanceFeeSchedule(
+        const feeSchedule = this._dataService[FEE_CHAIN].currentSchedule(
             currentEpoch,
             chain,
         );
@@ -123,7 +125,7 @@ export class PortfolioFacade {
             this._dataService,
             this._userLending,
         );
-        return await this._userLending.getUserRequests(
+        return await this._userLending[FEE_CHAIN].getUserRequests(
             userAddress,
             epochId,
             chain,

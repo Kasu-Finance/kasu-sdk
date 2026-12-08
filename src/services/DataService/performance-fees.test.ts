@@ -429,6 +429,7 @@ function service(answer: (document: string) => unknown): {
         _systemVariablesAbi: unknown;
         _provider: unknown;
         _chainReadTimeoutMs: unknown;
+        _subgraphTimeoutMs: unknown;
         getOffChainTvl: unknown;
     };
     internals._graph = { request };
@@ -439,6 +440,7 @@ function service(answer: (document: string) => unknown): {
     internals._provider = { getBlock: blockReads };
     // Short, so the hanging-RPC test finishes quickly.
     internals._chainReadTimeoutMs = 50;
+    internals._subgraphTimeoutMs = 50;
     internals.getOffChainTvl = (): Promise<Map<string, string>> =>
         Promise.resolve(new Map());
     return { data, request };
@@ -598,18 +600,18 @@ describe('DataService — tranche performance fees', () => {
         expect(epochStartReads).toHaveBeenCalledTimes(2);
     });
 
-    it('getPerformanceFeeSchedule and getTranchePerformanceFee still REJECT on a failed read', async () => {
+    it('getPerformanceFeeSchedule and resolveTranchePerformanceFeeRaw still REJECT on a failed read', async () => {
         const { data } = service(overviewAnswer(new Error('down')));
         await expect(data.getPerformanceFeeSchedule()).rejects.toThrow('down');
-        await expect(data.getTranchePerformanceFee(POOL, MEZZ, 120)).rejects.toThrow('down');
+        await expect(data.resolveTranchePerformanceFeeRaw(POOL, MEZZ, 120)).rejects.toThrow('down');
     });
 
-    it('getTranchePerformanceFee resolves one tranche for an epoch', async () => {
+    it('resolveTranchePerformanceFeeRaw: a raw lookup of one tranche for any epoch', async () => {
         const { data } = service(overviewAnswer(SCHEDULE_PENDING));
-        await expect(data.getTranchePerformanceFee(POOL, MEZZ, '120')).resolves.toBe(10);
-        await expect(data.getTranchePerformanceFee(POOL, MEZZ, 121)).resolves.toBe(17);
+        await expect(data.resolveTranchePerformanceFeeRaw(POOL, MEZZ, '120')).resolves.toBe(10);
+        await expect(data.resolveTranchePerformanceFeeRaw(POOL, MEZZ, 121)).resolves.toBe(17);
         await expect(
-            data.getTranchePerformanceFee(POOL, JUNIOR.toUpperCase(), 121),
+            data.resolveTranchePerformanceFeeRaw(POOL, JUNIOR.toUpperCase(), 121),
         ).resolves.toBe(20);
     });
 
@@ -813,5 +815,46 @@ describe('fees only for the current epoch (DataService)', () => {
         expect(future.tranches[0].performanceFeePercent).toBeNaN();
         const [current] = await data.getPoolOverview('120');
         expect(current.tranches[0].performanceFeePercent).toBe(10);
+    });
+});
+
+describe('a subgraph that never answers the schedule read (20 s in production, 50 ms here)', () => {
+    beforeEach(quiet);
+    afterEach(() => jest.restoreAllMocks());
+
+    /** The schedule request never settles; every other query answers. */
+    const hangingSchedule = (document: string): unknown => {
+        if (document === performanceFeeScheduleQuery) {
+            return new Promise<never>(() => undefined);
+        }
+        return overviewAnswer(SCHEDULE_PENDING)(document);
+    };
+
+    it('getPoolOverview returns its data with every fee NaN (unreadable)', async () => {
+        const { data } = service(hangingSchedule);
+        const [pool] = await data.getPoolOverview('120');
+        expect(pool.tranches).toHaveLength(3);
+        for (const t of pool.tranches) {
+            expect(t.performanceFeePercent).toBeNaN();
+            expect(t.nextEpochPerformanceFeePercent).toBeNaN();
+        }
+        expect((await data.getCurrentPerformanceFeeSchedule('120')).unknownReason).toBe(
+            'unreadable',
+        );
+    });
+
+    it('the raw schedule read rejects instead of hanging', async () => {
+        const { data } = service(hangingSchedule);
+        await expect(data.getPerformanceFeeSchedule()).rejects.toThrow('no answer within');
+    });
+
+    it('kasu.strategies.getTranchePerformanceFee does not hang (it rejects)', async () => {
+        const { data } = service(hangingSchedule);
+        const facade = new StrategiesFacade(data, {
+            getCurrentEpoch: jest.fn(),
+        } as unknown as UserLending);
+        await expect(facade.getTranchePerformanceFee(POOL, JUNIOR)).rejects.toThrow(
+            'no answer within',
+        );
     });
 });

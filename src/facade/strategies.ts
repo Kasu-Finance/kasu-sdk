@@ -24,6 +24,7 @@ import {
     PoolDelegateProfileAndHistory,
     PoolOverview,
 } from '../services/DataService/types';
+import { FEE_CHAIN } from '../services/fee-chain-internal';
 import { epochNumberOf } from '../services/shared';
 import { UserLending } from '../services/UserLending/user-lending';
 
@@ -347,7 +348,7 @@ export class StrategiesFacade {
             this._dataService,
             this._userLending,
         );
-        const schedule = await this._dataService.getCheckedPerformanceFeeSchedule(
+        const schedule = await this._dataService[FEE_CHAIN].checkedSchedule(
             epochId,
             chain,
         );
@@ -461,7 +462,7 @@ export class StrategiesFacade {
     /**
      * The pool overview for the current epoch, with ONE chain round trip:
      * the epoch and the fee checks' chain facts come from the same
-     * `readChainNow()`, and the fee schedule is read alongside the pools.
+     * chain read, and the fee schedule is read alongside the pools.
      */
     private async _poolOverview(
         poolIds?: string[],
@@ -473,7 +474,7 @@ export class StrategiesFacade {
         return await this._dataService.getPoolOverview(
             epochId,
             poolIds,
-            this._dataService.getCurrentPerformanceFeeSchedule(epochId, chain),
+            this._dataService[FEE_CHAIN].currentSchedule(epochId, chain),
         );
     }
 

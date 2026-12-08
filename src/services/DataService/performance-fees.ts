@@ -197,19 +197,40 @@ export interface PerformanceFeeReadOptions {
      * Without it, such a schedule has no `asOfTimestamp`.
      */
     blockTimestamp?: (blockNumber: number) => Promise<number>;
+    /**
+     * How long the whole subgraph read (first request and follow-up pages)
+     * may take, milliseconds; `PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS` unless
+     * given (tests).
+     */
+    subgraphTimeoutMs?: number;
 }
+
+/** How long the whole fee-schedule read may take, milliseconds. */
+export const PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS = 20_000;
 
 /**
  * The deployment's whole fee schedule, UNCHECKED (no epoch tag): resolve
  * from it directly, or check it with `checkPerformanceFeeSchedule`. Rejects
  * when a request fails — there is no fallback to the old global
  * `performanceFee`, which can be a fee not charged yet and ignores
- * overrides — and when the subgraph's `_meta` timestamp is `null` and the
- * block's time cannot be read from the chain.
+ * overrides — when the subgraph's `_meta` timestamp is `null` and the
+ * block's time cannot be read from the chain, and when the whole read does
+ * not finish within `PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS`.
  */
 export async function fetchPerformanceFeeSchedule(
     request: PerformanceFeeGraphRequest,
     options: PerformanceFeeReadOptions = {},
+): Promise<PerformanceFeeSchedule> {
+    return await withTimeout(
+        readSchedule(request, options),
+        options.subgraphTimeoutMs ?? PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS,
+        'performance fee schedule',
+    );
+}
+
+async function readSchedule(
+    request: PerformanceFeeGraphRequest,
+    options: PerformanceFeeReadOptions,
 ): Promise<PerformanceFeeSchedule> {
     const first = await request<FirstPageResult>(performanceFeeScheduleQuery, {
         first: PERFORMANCE_FEE_PAGE_SIZE,

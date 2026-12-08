@@ -129,6 +129,7 @@ describe('Portfolio.calculateWeeklyProtocolFees — each tranche at its own fee'
 describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranche at its own fee', () => {
     const EPOCH_START = 1_800_000_000;
     let scheduleFails = false;
+    let scheduleHangs = false;
     /** Checkpoints scheduled for the next epoch (121). */
     let pendingRows: unknown[] = [];
     const lockingWithGraph = (): KSULocking => {
@@ -136,6 +137,7 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
         const request = jest.fn((document: string) => {
             if (document === performanceFeeScheduleQuery) {
                 if (scheduleFails) return Promise.reject(new Error('down'));
+                if (scheduleHangs) return new Promise<never>(() => undefined);
                 return Promise.resolve({
                     _meta: { block: { number: 1, timestamp: EPOCH_START + 60 } },
                     systemVariables: {
@@ -235,6 +237,25 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
         const yearly = 1000 * locking.calculateApy(0.003);
         expect(result).toBeCloseTo((yearly * 0.3 + yearly * 0.1) * 0.4 * 0.1, 9);
         pendingRows = [];
+    });
+
+    it('a subgraph that never answers the schedule read: NaN, no hang', async () => {
+        scheduleHangs = true;
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+            const locking = lockingWithGraph();
+            (locking as unknown as { _subgraphTimeoutMs: unknown })._subgraphTimeoutMs = 50;
+            await expect(
+                locking.calculateUserLockProjectedProtocolFeeRewards(
+                    '120',
+                    100,
+                    {} as never,
+                ),
+            ).resolves.toBeNaN();
+        } finally {
+            scheduleHangs = false;
+            warn.mockRestore();
+        }
     });
 
     it('is NaN when the fee schedule cannot be read — never the global fee', async () => {

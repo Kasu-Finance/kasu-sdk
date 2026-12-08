@@ -1,5 +1,6 @@
 import { unknownPerformanceFeeSchedule } from '../domain/performance-fee';
 import { DataService } from '../services/DataService/data-service';
+import { FEE_CHAIN } from '../services/fee-chain-internal';
 import { Portfolio } from '../services/Portfolio/portfolio';
 import { UserLending } from '../services/UserLending/user-lending';
 
@@ -21,8 +22,10 @@ describe('PortfolioFacade.getPositions — one fee schedule read', () => {
         );
         const facade = new PortfolioFacade(
             {
-                readChainNow,
-                getCurrentPerformanceFeeSchedule,
+                [FEE_CHAIN]: {
+                    readChainNow,
+                    currentSchedule: getCurrentPerformanceFeeSchedule,
+                },
                 getPerformanceFeeSchedule,
                 getPoolOverview,
             } as unknown as DataService,

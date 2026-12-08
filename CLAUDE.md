@@ -645,11 +645,11 @@ contract this follows.
   - `tranchePerformanceFee` gives fees only from a schedule tagged for that
     epoch (a raw one → both `NaN`, `unchecked`) and a next-epoch fee only
     when `nextEpochFeeFresh === true`. `resolvePerformanceFee` is the raw
-    lookup with no checks; `DataService.getTranchePerformanceFee` uses it
+    lookup with no checks; `DataService.resolveTranchePerformanceFeeRaw` uses it
     (any epoch, history included) — for the fee in force now use
     `kasu.strategies.getTranchePerformanceFee`.
   - **the chain decides, at read time** — no clock of our own.
-    `DataService.readChainNow()` reads `SystemVariables.currentEpochNumber()`
+    `readChainNow` (internal, `DataService[FEE_CHAIN]`) reads `SystemVariables.currentEpochNumber()`
     and `getBlock('latest').timestamp` in parallel (XDC has no Multicall3),
     each with a 10 s timeout (`withTimeout`), and never rejects (`NaN`
     parts). Then: the caller's epoch ≠ the chain's → `not-current-epoch`
@@ -664,7 +664,15 @@ contract this follows.
     Freshness trusts the RPC's latest block: a stalled RPC together with a
     stalled subgraph cannot be detected. Facades that need the current
     epoch take it from the same read (`facade/chain-epoch.ts`,
-    `currentEpochAndChain`) and pass `chain` on — one round trip per read.
+    `currentEpochAndChain`) and pass it on through the INTERNAL symbol
+    `FEE_CHAIN` (`services/fee-chain-internal.ts`, not exported from the
+    root) — one round trip per read. A `ChainNow` is never accepted on a
+    public signature, so a held one cannot be replayed into a later read.
+  - The whole subgraph schedule read is bounded by 20 s
+    (`PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS`): checked reads give `unreadable`,
+    raw reads reject. `prepublishOnly` deletes `dist` first — `tsc --build`
+    never removes the output of a deleted source, and a stale
+    `dist/services/chain-clock.js` once reached a pack.
   - `asOfTimestamp` is `_meta.block.timestamp`, or `provider.getBlock(
     _meta.block.number).timestamp` when the subgraph reports `null` (seen on
     syncing Goldsky versions); every page is pinned to `_meta.block.number`.
@@ -675,7 +683,7 @@ contract this follows.
   `getPerformanceFeeSchedule()` result passed in never yields unchecked
   fees. `getPositions` reads it ONCE, in parallel with the pools, and passes
   the pending read down. `getPerformanceFeeSchedule` and
-  `DataService.getTranchePerformanceFee` reject; the facade's
+  `DataService.resolveTranchePerformanceFeeRaw` reject; the facade's
   `getTranchePerformanceFee` (`getCheckedPerformanceFeeSchedule`) rejects
   when unreadable and returns `unknownReason` with any `NaN`.
 - `domain/performance-fee.ts` resolves a fee: tranche override → pool override
