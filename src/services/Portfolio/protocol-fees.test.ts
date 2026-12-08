@@ -175,19 +175,19 @@ describe('KSULocking.calculateUserLockProjectedProtocolFeeRewards — each tranc
         const internals = locking as unknown as {
             _graph: unknown;
             _systemVariablesAbi: unknown;
-            _nowMs: unknown;
             _provider: unknown;
             lockDetails: unknown;
         };
         internals._graph = { request };
-        // The clock: two minutes after the subgraph's block.
-        internals._nowMs = (): number => (EPOCH_START + 120) * 1000;
-        // The chain agrees with the local clock (no network in a unit test).
+        // The chain's latest block: two minutes into epoch 120 (no network).
         internals._provider = {
             getBlock: (): Promise<{ timestamp: number }> =>
                 Promise.resolve({ timestamp: EPOCH_START + 120 }),
         };
         internals._systemVariablesAbi = {
+            // The chain is in epoch 120.
+            currentEpochNumber: (): Promise<BigNumber> =>
+                Promise.resolve(BigNumber.from(120)),
             epochStartTimestamp: (): Promise<BigNumber> =>
                 Promise.resolve(BigNumber.from(EPOCH_START)),
         };

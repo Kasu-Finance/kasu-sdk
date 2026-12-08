@@ -126,8 +126,9 @@ export interface PerformanceFeeSchedule {
  * - `not-current-epoch` — the epoch asked for is not the current one by the
  *   clock (a past, future or sentinel epoch such as `'0'`, or the last 30 s
  *   of an epoch);
- * - `clock-unavailable` — the chain's time has never been read successfully,
- *   and the device clock is not trusted for the current epoch;
+ * - `clock-unavailable` — the chain's epoch or latest block time could not be
+ *   read (or timed out), or the subgraph is more than 30 s ahead of that
+ *   time; no device clock is ever used instead;
  * - `base-fee-unknown` — the resolution needed the base fee and the subgraph
  *   could not derive it;
  * - `invalid` — a fee outside 0..100, or an ambiguous schedule.
@@ -150,9 +151,9 @@ export type PerformanceFeeUnknownReason =
 export const PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS = 3600;
 
 /**
- * How far (seconds) the caller's clock may be BEHIND the subgraph's block
- * time and the schedule still count as fresh. A clock further behind would
- * stretch the freshness window by its own lag, so it is not trusted.
+ * How early (seconds) before an epoch's start `now` may be and the epoch
+ * still count as current (`isCurrentEpochByClock`) — a consistency belt; the
+ * chain's own `currentEpochNumber()` decides which epoch is current.
  */
 export const PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS = 300;
 
@@ -191,12 +192,15 @@ export function isScheduleCurrentFor(
  *
  * ```
  * age   = nowSeconds − asOfTimestamp
- * fresh ⇔ −PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS ≤ age ≤ PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS
+ * fresh ⇔ −PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS ≤ age ≤ PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS
  * ```
  *
- * A clock more than `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` behind the
- * subgraph's block is not trusted. Without `asOfTimestamp`, or with a
- * non-finite clock, it is not fresh. Judged ONCE, when the schedule is read
+ * The lower bound is the same rule `checkPerformanceFeeSchedule` applies to
+ * the whole schedule: a subgraph more than 30 s AHEAD of `now` means `now`
+ * is lagging, so nothing judged by it is trusted. Without `asOfTimestamp`,
+ * or with a non-finite `now`, it is not fresh. `nowSeconds` must be the
+ * chain's time (latest block) or a trusted server clock — never a device
+ * clock. Judged ONCE, when the schedule is read
  * (`checkPerformanceFeeSchedule`): a result held or cached must be re-read
  * within the window and on every epoch change — the SDK cannot age a value
  * already handed out.
@@ -212,7 +216,7 @@ export function isNextEpochFeeFresh(
     if (!Number.isFinite(nowSeconds)) return false;
     const age = nowSeconds - asOf;
     return (
-        age >= -PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS &&
+        age >= -PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS &&
         age <= PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS
     );
 }
@@ -249,10 +253,11 @@ export const EPOCH_DURATION_SECONDS = SECONDS_PER_WEEK;
 
 /**
  * Seconds at the END of every epoch during which no epoch counts as current
- * (`isCurrentEpochByClock`): the chain-anchored clock runs a few seconds
- * behind real time, so the end of an epoch fails closed — fees are unknown
- * for its last 30 s — rather than give the ending epoch's fee once the chain
- * is already in the next one.
+ * (`isCurrentEpochByClock`): the latest block's time can trail real time by
+ * a few seconds, so the end of an epoch fails closed — fees are unknown for
+ * its last 30 s. Also the most a subgraph's block may be AHEAD of `now`
+ * before `now` counts as lagging (`checkPerformanceFeeSchedule`,
+ * `isNextEpochFeeFresh`).
  */
 export const PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS = 30;
 
@@ -271,8 +276,8 @@ export const PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS = 30;
  * holding the previous epoch after a boundary gets no fees, not the old
  * epoch's. A past, future or sentinel epoch (e.g. `'0'`) is not current, so
  * a read given one returns no fees rather than the fees of the wrong epoch.
- * A non-finite clock (`ChainClock` before any successful read) is never
- * current.
+ * A non-finite `now` is never current. `nowSeconds` must be the chain's
+ * time or a trusted server clock.
  */
 export function isCurrentEpochByClock(
     epochStartTimestamp: number,
@@ -294,29 +299,55 @@ export function isCurrentEpochByClock(
 
 /**
  * The schedule to resolve `currentEpoch`'s fees with, tagged with the epoch
- * and the freshness of its next-epoch fees:
- * - no usable clock (`nowSeconds` not finite — the chain's time could not be
- *   read yet) → the unknown schedule (`clock-unavailable`);
- * - `currentEpoch` not the current epoch by the clock
- *   (`isCurrentEpochByClock`) → the unknown schedule (`not-current-epoch`);
+ * and the freshness of its next-epoch fees. In order:
+ * - `nowSeconds` not finite, or `chainEpoch` given but not finite (the
+ *   chain could not be read) → unknown (`clock-unavailable`);
+ * - `chainEpoch` given and ≠ `currentEpoch` (the chain is in another epoch)
+ *   → unknown (`not-current-epoch`);
+ * - `now` outside `[start − 300, start + EPOCH_DURATION_SECONDS − 30)`
+ *   (`isCurrentEpochByClock`, a consistency belt) → `not-current-epoch`;
+ * - the subgraph more than `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS` ahead
+ *   of `now` (`asOfTimestamp > now + 30`: `now` is lagging) →
+ *   `clock-unavailable`;
  * - the subgraph not indexed up to the epoch start (`isScheduleCurrentFor`)
- *   → the unknown schedule (`stale`);
- * - else `schedule` with `checkedForEpoch` and `nextEpochFeeFresh` set.
+ *   → `stale`;
+ * - else `schedule` with `checkedForEpoch` and `nextEpochFeeFresh`
+ *   (`isNextEpochFeeFresh`) set.
  *
- * Pure: the epoch start and the clock are the caller's (the services use a
- * clock anchored to the chain's latest block).
+ * Pure. `nowSeconds` must be the CHAIN's time (its latest block — what the
+ * SDK's services pass, read together with `chainEpoch`) or a trusted server
+ * clock; never a device clock. `chainEpoch` is optional so a caller with its
+ * own trusted epoch and clock can omit it.
+ *
+ * @param chainEpoch the chain's `SystemVariables.currentEpochNumber()`, read
+ *   at the same time as `nowSeconds` (`NaN` when unread).
  */
 export function checkPerformanceFeeSchedule(
     schedule: PerformanceFeeSchedule,
     currentEpoch: number,
     epochStartTimestamp: number,
     nowSeconds: number,
+    chainEpoch?: number,
 ): PerformanceFeeSchedule {
-    if (!Number.isFinite(nowSeconds)) {
+    if (
+        !Number.isFinite(nowSeconds) ||
+        (chainEpoch !== undefined && !Number.isFinite(chainEpoch))
+    ) {
         return unknownPerformanceFeeSchedule('clock-unavailable', currentEpoch);
+    }
+    if (chainEpoch !== undefined && chainEpoch !== currentEpoch) {
+        return unknownPerformanceFeeSchedule('not-current-epoch', currentEpoch);
     }
     if (!isCurrentEpochByClock(epochStartTimestamp, nowSeconds)) {
         return unknownPerformanceFeeSchedule('not-current-epoch', currentEpoch);
+    }
+    const asOf = schedule.asOfTimestamp;
+    if (
+        typeof asOf === 'number' &&
+        Number.isFinite(asOf) &&
+        asOf > nowSeconds + PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS
+    ) {
+        return unknownPerformanceFeeSchedule('clock-unavailable', currentEpoch);
     }
     if (!isScheduleCurrentFor(schedule, epochStartTimestamp)) {
         return unknownPerformanceFeeSchedule('stale', currentEpoch);

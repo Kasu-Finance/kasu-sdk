@@ -224,21 +224,21 @@ function harness(answer: (document: string) => unknown): {
         _dataService: {
             _graph: unknown;
             _systemVariablesAbi: unknown;
-            _nowMs: unknown;
             _provider: unknown;
         };
     };
     internals._graph = { request };
     internals._dataService._graph = { request };
     // Epoch 10 started at EPOCH_10_START; the subgraph is indexed past it.
-    // The clock: two minutes after the subgraph's block.
-    internals._dataService._nowMs = (): number => (EPOCH_10_START + 120) * 1000;
-    // The chain agrees with the local clock (no network in a unit test).
+    // The chain's latest block: two minutes into epoch 10 (no network).
     internals._dataService._provider = {
         getBlock: (): Promise<{ timestamp: number }> =>
             Promise.resolve({ timestamp: EPOCH_10_START + 120 }),
     };
     internals._dataService._systemVariablesAbi = {
+        // The chain is in epoch 10.
+        currentEpochNumber: (): Promise<BigNumber> =>
+            Promise.resolve(BigNumber.from(10)),
         epochStartTimestamp: (): Promise<BigNumber> =>
             Promise.resolve(BigNumber.from(EPOCH_10_START)),
     };
@@ -316,6 +316,8 @@ describe('UserLending.getUserRequests — the tranche performance fee', () => {
                 _dataService: { _systemVariablesAbi: unknown };
             }
         )._dataService._systemVariablesAbi = {
+            currentEpochNumber: (): Promise<BigNumber> =>
+                Promise.resolve(BigNumber.from(10)),
             epochStartTimestamp: (epoch: number): Promise<BigNumber> =>
                 Promise.resolve(
                     BigNumber.from(EPOCH_10_START - (10 - Number(epoch)) * 604_800),

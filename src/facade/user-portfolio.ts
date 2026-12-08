@@ -8,6 +8,7 @@ import { YieldHistoryOptions } from '../services/Portfolio/yield-history';
 import { UserRequest } from '../services/UserLending/types';
 import { UserLending } from '../services/UserLending/user-lending';
 
+import { currentEpochAndChain } from './chain-epoch';
 import { UserPositions } from './types';
 
 /**
@@ -39,13 +40,19 @@ export class PortfolioFacade {
         userAddress: string,
         provider?: Provider,
     ): Promise<UserPositions> {
-        const currentEpoch = await this._userLending.getCurrentEpoch();
+        // ONE chain round trip for the epoch and the fee checks.
+        const { epochId: currentEpoch, chain } = await currentEpochAndChain(
+            this._dataService,
+            this._userLending,
+        );
 
         // One schedule read for the positions and the summary, in parallel
         // with the pool read. Never rejects: fee fields are NaN when it is
         // unreadable or stale.
-        const feeSchedule =
-            this._dataService.getCurrentPerformanceFeeSchedule(currentEpoch);
+        const feeSchedule = this._dataService.getCurrentPerformanceFeeSchedule(
+            currentEpoch,
+            chain,
+        );
 
         const poolOverviews = await this._dataService.getPoolOverview(
             currentEpoch,
@@ -112,10 +119,14 @@ export class PortfolioFacade {
     async getTransactionHistory(
         userAddress: `0x${string}`,
     ): Promise<UserRequest[]> {
-        const currentEpoch = await this._userLending.getCurrentEpoch();
+        const { epochId, chain } = await currentEpochAndChain(
+            this._dataService,
+            this._userLending,
+        );
         return await this._userLending.getUserRequests(
             userAddress,
-            currentEpoch,
+            epochId,
+            chain,
         );
     }
 

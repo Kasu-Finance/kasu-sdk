@@ -21,8 +21,12 @@ import { MAX_ADDITIONAL_LOYALTY_LEVELS } from '../../domain/loyalty';
 import { tranchePerformanceFee } from '../../domain/performance-fee';
 import { epochRateToApy, EPOCHS_IN_YEAR } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
-import { ChainClock, defaultMonotonicMs } from '../chain-clock';
-import { fetchCurrentPerformanceFeeSchedule } from '../DataService/performance-fees';
+import {
+    fetchCurrentPerformanceFeeSchedule,
+    PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS,
+    readChainNow,
+    withTimeout,
+} from '../DataService/performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
     getAllTranchesQuery,
@@ -77,32 +81,16 @@ export class KSULocking {
     private readonly _provider: Provider | undefined;
     /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
     private readonly _epochStarts = new Map<number, Promise<number>>();
-    /** The chain's time, advanced monotonically, for the fee checks. */
-    private readonly _chainClock: ChainClock;
-    /** `performance.now()` when available, else the wall clock (`nowMs`). */
-    private _monotonicMs: () => number;
+    /** How long a chain read for the fee checks may take, milliseconds. */
+    private readonly _chainReadTimeoutMs = PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS;
 
-    /**
-     * @param nowMs - the wall clock, `Date.now` unless injected (tests). The
-     * fee checks use the chain's latest block time instead (`ChainClock`).
-     */
     constructor(
         private _kasuConfig: SdkConfig,
         signerOrProvider: Signer | Provider,
-        private readonly _nowMs: () => number = Date.now,
     ) {
         this._provider = Signer.isSigner(signerOrProvider)
             ? signerOrProvider.provider
             : signerOrProvider;
-        this._monotonicMs = defaultMonotonicMs(() => this._nowMs());
-        this._chainClock = new ChainClock(
-            async () => {
-                if (!this._provider) throw new Error('no provider');
-                const block = await this._provider.getBlock('latest');
-                return block.timestamp;
-            },
-            () => this._monotonicMs(),
-        );
         this._isLiteDeployment = _kasuConfig.isLiteDeployment;
 
         this._contractAbi = IKSULockingAbi__factory.connect(
@@ -267,11 +255,30 @@ export class KSULocking {
                     if (!this._provider) {
                         throw new Error('no provider to read the block time from');
                     }
-                    return (await this._provider.getBlock(blockNumber))
-                        .timestamp;
+                    const block = await withTimeout(
+                        this._provider.getBlock(blockNumber),
+                        this._chainReadTimeoutMs,
+                        'getBlock',
+                    );
+                    return block.timestamp;
                 },
                 epochStartTimestamp: () => this._epochStartTimestamp(epoch),
-                nowSeconds: () => this._chainClock.nowSeconds(),
+                // The chain's epoch and latest block time, read now.
+                chainNow: () =>
+                    readChainNow(
+                        {
+                            currentEpochNumber: () =>
+                                this._systemVariablesAbi.currentEpochNumber(),
+                            latestBlockTimestamp: async () => {
+                                if (!this._provider) {
+                                    throw new Error('no provider');
+                                }
+                                return (await this._provider.getBlock('latest'))
+                                    .timestamp;
+                            },
+                        },
+                        this._chainReadTimeoutMs,
+                    ),
             }),
             request<TrancheSubgraphResult>(getAllTranchesQuery, {
                 unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
@@ -349,9 +356,11 @@ export class KSULocking {
         }
         const cached = this._epochStarts.get(epoch);
         if (cached) return cached;
-        const read = this._systemVariablesAbi
-            .epochStartTimestamp(epoch)
-            .then((start) => start.toNumber());
+        const read = withTimeout(
+            this._systemVariablesAbi.epochStartTimestamp(epoch),
+            this._chainReadTimeoutMs,
+            'epochStartTimestamp',
+        ).then((start) => start.toNumber());
         this._epochStarts.set(epoch, read);
         read.catch(() => {
             if (this._epochStarts.get(epoch) === read) {

@@ -354,7 +354,7 @@ they were duplicated across the applications, and the copies drifted.
 | Module                    | What it owns                                                                      |
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `rates.ts`                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`           |
-| `performance-fee.ts`      | `resolvePerformanceFee` (tranche override → pool override → global checkpoint → base; largest `startEpoch <= E`; a cleared override falls through; a set 0 is 0%; unknown base → `NaN`), `tranchePerformanceFee` (current + next), `pendingPerformanceFeeChange` (only when the two differ), `feePercentOf` (held now) / `offerFeePercentOf` (offered — next epoch; the tranche's own fee wins, a legacy scalar only when the field is absent), `isScheduleCurrentFor` (no grace), `isNextEpochFeeFresh` (+ `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`), `isCurrentEpochByClock` (+ `EPOCH_DURATION_SECONDS`, `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`), `checkPerformanceFeeSchedule` / `performanceFeeScheduleForEpoch` (the epoch tag), `unknownPerformanceFeeSchedule(reason)` |
+| `performance-fee.ts`      | `resolvePerformanceFee` (tranche override → pool override → global checkpoint → base; largest `startEpoch <= E`; a cleared override falls through; a set 0 is 0%; unknown base → `NaN`), `tranchePerformanceFee` (current + next), `pendingPerformanceFeeChange` (only when the two differ), `feePercentOf` (held now) / `offerFeePercentOf` (offered — next epoch; the tranche's own fee wins, a legacy scalar only when the field is absent), `isScheduleCurrentFor` (no grace), `isNextEpochFeeFresh` (+ `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`), `isCurrentEpochByClock` (+ `EPOCH_DURATION_SECONDS`, `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`); `checkPerformanceFeeSchedule(…, nowSeconds, chainEpoch?)` — `nowSeconds` is chain time or a trusted server clock, `checkPerformanceFeeSchedule` / `performanceFeeScheduleForEpoch` (the epoch tag), `unknownPerformanceFeeSchedule(reason)` |
 | `tranches.ts`             | Capacity gate, seniority ranking, default pick, pool status, gross/net APY bounds |
 | `deposit-bounds.ts`       | Min/max deposit, the Min/Max shortcut values, cent snapping                       |
 | `pools.ts`                | Visible-pool selection and sort, best tranche, max net rate ceiling               |
@@ -638,9 +638,8 @@ contract this follows.
     (`stale`).
   - **next-epoch fees** are never final: "as of `asOfTimestamp`", `NaN` when
     the schedule was more than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`
-    (3600) old at read time, or the clock is more than
-    `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300) behind it (`now` is the
-    service's injectable clock, `Date.now`). Judged ONCE, at read time: a
+    (3600) old at read time by chain time (or more than 30 s in the future
+    of it). Judged ONCE, at read time: a
     result an app holds or caches must be re-read within that window and on
     every epoch change — the SDK cannot age a value already handed out.
   - `tranchePerformanceFee` gives fees only from a schedule tagged for that
@@ -649,24 +648,23 @@ contract this follows.
     lookup with no checks; `DataService.getTranchePerformanceFee` uses it
     (any epoch, history included) — for the fee in force now use
     `kasu.strategies.getTranchePerformanceFee`.
-  - **the epoch must be the current one** by the clock
-    (`isCurrentEpochByClock`: `start − 300 ≤ now < start + 604 800 − 30`),
-    else unknown (`not-current-epoch`): a read given a past, future or
-    sentinel epoch (kasu-ui passes `'0'` to `getUserRequests`) returns its
-    data with every fee `NaN`, never the fees of the wrong epoch. The END
-    fails closed (`PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`, 30): the chain
-    clock runs a few seconds behind, so no fee in an epoch's last 30 s, and a
-    caller holding the previous epoch after a boundary gets none.
-  - **the clock is the chain's** (`services/chain-clock.ts`, `ChainClock`):
-    the latest block's time advanced by `performance.now()` (wall clock where
-    missing), re-read at most every 10 minutes per instance. A refresh keeps
-    serving the last good anchor until the new one resolves; a failed
-    refresh is retried no sooner than 30 s later. With no good read ever,
-    the time is `NaN` → every fee `NaN` (`clock-unavailable`) — the device
-    clock is NEVER used for the current-epoch decision (hours off plus a
-    stale epoch id would give a known-wrong fee). Freshness trusts the RPC's
-    latest block time: a stalled RPC together with a stalled subgraph cannot
-    be detected.
+  - **the chain decides, at read time** — no clock of our own.
+    `DataService.readChainNow()` reads `SystemVariables.currentEpochNumber()`
+    and `getBlock('latest').timestamp` in parallel (XDC has no Multicall3),
+    each with a 10 s timeout (`withTimeout`), and never rejects (`NaN`
+    parts). Then: the caller's epoch ≠ the chain's → `not-current-epoch`
+    (kasu-ui passes `'0'` to `getUserRequests`: data returned, fees `NaN`);
+    chain unread → `clock-unavailable`; belt `start − 300 ≤ now < start +
+    604 800 − 30` (`isCurrentEpochByClock`, the end fails closed);
+    `asOfTimestamp > now + 30` (the RPC lags the subgraph) →
+    `clock-unavailable`; next-epoch fee `−30 ≤ now − asOf ≤ 3600`. The
+    earlier anchored clock (`ChainClock`) was removed: `performance.now()`
+    pauses while a device sleeps, a refresh that never settles kept an
+    anchor for ever, and a hanging first read hung every fee read.
+    Freshness trusts the RPC's latest block: a stalled RPC together with a
+    stalled subgraph cannot be detected. Facades that need the current
+    epoch take it from the same read (`facade/chain-epoch.ts`,
+    `currentEpochAndChain`) and pass `chain` on — one round trip per read.
   - `asOfTimestamp` is `_meta.block.timestamp`, or `provider.getBlock(
     _meta.block.number).timestamp` when the subgraph reports `null` (seen on
     syncing Goldsky versions); every page is pinned to `_meta.block.number`.

@@ -346,10 +346,11 @@ Rules worth knowing:
   one `getCurrentPerformanceFeeSchedule(epoch)` returned for that epoch. Fees
   are given only when the `epochId` passed is the current epoch (a sentinel
   such as `'0'` gives `NaN`, `not-current-epoch`; so does the last 30 s of an
-  epoch), judged by the chain's latest block time rather than the device
-  clock, so a device clock that is off neither hides the rates nor shows a
-  wrong one. Until that time has been read once, every fee is `NaN`
-  (`clock-unavailable`). A late
+  epoch). Each read asks the chain itself, at read time, for its current
+  epoch and its latest block's time (one round trip, 10 s timeout) — no
+  device clock is used — so a clock that is off, or a device that slept,
+  neither hides the rates nor shows a wrong one. When the chain cannot be
+  read, the data is returned with every fee `NaN` (`clock-unavailable`). A late
   clearing charges the fee of the epoch it clears, so a weekly projection can
   be one epoch's fee off right after a change. `getPerformanceFee()` /
   `getPerformanceFeePercent()` are deprecated: they return the latest GLOBAL

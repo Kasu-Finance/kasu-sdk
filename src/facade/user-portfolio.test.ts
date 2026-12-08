@@ -16,14 +16,18 @@ describe('PortfolioFacade.getPositions — one fee schedule read', () => {
         const getPortfolioLendingData = jest.fn(() => Promise.resolve([]));
         const getPortfolioSummary = jest.fn(() => Promise.resolve({}));
 
+        const readChainNow = jest.fn(() =>
+            Promise.resolve({ epoch: 120, nowSeconds: 1 }),
+        );
         const facade = new PortfolioFacade(
             {
+                readChainNow,
                 getCurrentPerformanceFeeSchedule,
                 getPerformanceFeeSchedule,
                 getPoolOverview,
             } as unknown as DataService,
             {
-                getCurrentEpoch: () => Promise.resolve('120'),
+                getCurrentEpoch: jest.fn(() => Promise.reject(new Error('not used'))),
             } as unknown as UserLending,
             {
                 getPortfolioLendingData,
@@ -34,7 +38,12 @@ describe('PortfolioFacade.getPositions — one fee schedule read', () => {
         await facade.getPositions('0x0000000000000000000000000000000000000001');
 
         expect(getCurrentPerformanceFeeSchedule).toHaveBeenCalledTimes(1);
-        expect(getCurrentPerformanceFeeSchedule).toHaveBeenCalledWith('120');
+        // One chain read, shared by the epoch and the fee check.
+        expect(readChainNow).toHaveBeenCalledTimes(1);
+        expect(getCurrentPerformanceFeeSchedule).toHaveBeenCalledWith('120', {
+            epoch: 120,
+            nowSeconds: 1,
+        });
         expect(getPerformanceFeeSchedule).not.toHaveBeenCalled();
         // The pending read itself is handed on: the schedule read runs in
         // parallel with the pool read, and the summary reuses it.

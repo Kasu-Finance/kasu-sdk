@@ -248,41 +248,132 @@ function safeInteger(raw: unknown): number | undefined {
 }
 
 /**
- * The schedule CHECKED for `currentEpoch` (`checkPerformanceFeeSchedule`):
- * tagged `checkedForEpoch`, the next-epoch fees marked stale when older than
- * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, unknown (`not-current-epoch`)
- * when `currentEpoch` is not the current epoch by the clock, and unknown
- * (`stale`) when the subgraph has not indexed up to the epoch start. Rejects
- * when a read fails.
+ * What the chain says at read time: the epoch it is in
+ * (`SystemVariables.currentEpochNumber()`) and its latest block's time.
+ * `NaN` for a part that could not be read, or did not answer within the
+ * timeout. The fee checks use these two facts and no clock of their own.
+ */
+export interface ChainNow {
+    /** The chain's current epoch; `NaN` when unread. */
+    epoch: number;
+    /** Unix SECONDS of the latest block; `NaN` when unread. */
+    nowSeconds: number;
+}
+
+/** How long a chain read for the fee checks may take, milliseconds. */
+export const PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS = 10_000;
+
+/** `promise`, or a rejection once `ms` have passed — whichever is first. */
+export function withTimeout<T>(
+    promise: Promise<T>,
+    ms: number,
+    label: string,
+): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+            () => { reject(new Error(`${label}: no answer within ${ms} ms`)); },
+            ms,
+        );
+    });
+    return Promise.race([promise, timeout]).finally(() => {
+        if (timer !== undefined) clearTimeout(timer);
+    });
+}
+
+function finiteOrNaN(value: unknown): number {
+    const n = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
+
+/**
+ * Reads `ChainNow`: `currentEpochNumber()` and `getBlock('latest')`, in
+ * parallel (one round trip; no Multicall3 on XDC, so two calls). NEVER
+ * rejects and never hangs past `timeoutMs`: a part that fails is `NaN`.
+ */
+export async function readChainNow(
+    reads: {
+        currentEpochNumber: () => Promise<{ toNumber(): number } | number>;
+        latestBlockTimestamp: () => Promise<number>;
+    },
+    timeoutMs: number = PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS,
+): Promise<ChainNow> {
+    const settle = async (
+        read: () => Promise<unknown>,
+        label: string,
+    ): Promise<number> => {
+        try {
+            const value = await withTimeout(
+                Promise.resolve().then(read),
+                timeoutMs,
+                label,
+            );
+            if (value !== null && typeof value === 'object') {
+                return finiteOrNaN(
+                    (value as { toNumber(): number }).toNumber(),
+                );
+            }
+            return finiteOrNaN(value);
+        } catch {
+            return NaN;
+        }
+    };
+    const [epoch, nowSeconds] = await Promise.all([
+        settle(reads.currentEpochNumber, 'currentEpochNumber'),
+        settle(reads.latestBlockTimestamp, 'latest block'),
+    ]);
+    return {
+        epoch: Number.isSafeInteger(epoch) ? epoch : NaN,
+        nowSeconds,
+    };
+}
+
+/** What the checked schedule read needs besides the subgraph. */
+export interface CheckedPerformanceFeeReads extends PerformanceFeeReadOptions {
+    /** `SystemVariables.epochStartTimestamp(currentEpoch)`, unix seconds. */
+    epochStartTimestamp: () => Promise<number>;
+    /** The chain's epoch and time (`readChainNow`); never rejects. */
+    chainNow: () => Promise<ChainNow>;
+}
+
+/**
+ * The schedule CHECKED for `currentEpoch` against the CHAIN, read at the
+ * same time (`checkPerformanceFeeSchedule` with the chain's epoch and
+ * latest block time): tagged `checkedForEpoch`; unknown
+ * (`not-current-epoch`) when the chain is in another epoch; unknown
+ * (`clock-unavailable`) when the chain's epoch or time could not be read;
+ * unknown (`stale`) when the subgraph has not indexed up to the epoch start;
+ * next-epoch fees stale when older than
+ * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` by chain time.
+ *
+ * REJECTS when the subgraph or the epoch start cannot be read; a failed
+ * chain read (epoch or time) does NOT reject — it gives `clock-unavailable`.
  */
 export async function fetchCheckedPerformanceFeeSchedule(
     request: PerformanceFeeGraphRequest,
     currentEpoch: number,
-    reads: PerformanceFeeReadOptions & {
-        /** `SystemVariables.epochStartTimestamp(currentEpoch)`, unix seconds. */
-        epochStartTimestamp: () => Promise<number>;
-        /**
-         * The clock, unix SECONDS — the services pass a chain-anchored one
-         * (`ChainClock`). Never rejects.
-         */
-        nowSeconds: () => number | Promise<number>;
-    },
+    reads: CheckedPerformanceFeeReads,
 ): Promise<PerformanceFeeSchedule> {
-    const [schedule, epochStart, nowSeconds] = await Promise.all([
+    const [schedule, epochStart, chain] = await Promise.all([
         fetchPerformanceFeeSchedule(request, reads),
         reads.epochStartTimestamp(),
-        reads.nowSeconds(),
+        reads.chainNow(),
     ]);
     const checked = checkPerformanceFeeSchedule(
         schedule,
         currentEpoch,
         epochStart,
-        nowSeconds,
+        chain.nowSeconds,
+        chain.epoch,
     );
     if (checked.unknownReason === 'stale') {
         console.warn(
             'performance fee schedule is behind the current epoch; fees are unknown',
             { asOfTimestamp: schedule.asOfTimestamp, epochStart },
+        );
+    } else if (checked.unknownReason === 'clock-unavailable') {
+        console.warn(
+            "the chain's epoch or time could not be read, or the subgraph is ahead of it; fees are unknown",
         );
     }
     // 'not-current-epoch' is the caller passing a past, future or sentinel
@@ -299,7 +390,7 @@ export async function fetchCheckedPerformanceFeeSchedule(
 export async function fetchCurrentPerformanceFeeSchedule(
     request: PerformanceFeeGraphRequest,
     currentEpoch: number,
-    reads: Parameters<typeof fetchCheckedPerformanceFeeSchedule>[2],
+    reads: CheckedPerformanceFeeReads,
 ): Promise<PerformanceFeeSchedule> {
     try {
         return await fetchCheckedPerformanceFeeSchedule(

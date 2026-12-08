@@ -27,6 +27,7 @@ import {
 import { epochNumberOf } from '../services/shared';
 import { UserLending } from '../services/UserLending/user-lending';
 
+import { currentEpochAndChain } from './chain-epoch';
 import {
     DepositLimits,
     FixedTermOption,
@@ -282,8 +283,7 @@ export class StrategiesFacade {
      * ```
      */
     async getAll(poolIds?: string[]): Promise<Strategy[]> {
-        const epochId = await this._userLending.getCurrentEpoch();
-        const pools = await this._dataService.getPoolOverview(epochId, poolIds);
+        const pools = await this._poolOverview(poolIds);
         return pools.map((pool) => this.mapPoolToStrategy(pool));
     }
 
@@ -297,8 +297,7 @@ export class StrategiesFacade {
      * every returned `Strategy` is the untouched pool object.
      */
     async getVisible(poolIds?: string[]): Promise<Strategy[]> {
-        const epochId = await this._userLending.getCurrentEpoch();
-        const pools = await this._dataService.getPoolOverview(epochId, poolIds);
+        const pools = await this._poolOverview(poolIds);
         return selectVisiblePools(pools).map((pool) =>
             this.mapPoolToStrategy(pool),
         );
@@ -324,11 +323,15 @@ export class StrategiesFacade {
      * percent 0..100 (`NaN` = unknown). A change is pending when
      * `nextPercent !== currentPercent`.
      *
-     * Rejects when the schedule, the epoch start or the block time cannot be
-     * read. When the subgraph has not indexed up to the start of the current
-     * epoch (`isScheduleCurrentFor`), both fees are `NaN`
-     * (`unknownReason: 'stale'`); when the schedule is older than
-     * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `nextPercent` is `NaN`.
+     * REJECTS when the current epoch, the subgraph schedule or the epoch
+     * start cannot be read. Does NOT reject when the chain's latest block
+     * time cannot be read (or the chain answered after the read began in
+     * another epoch): both fees are then `NaN` with `unknownReason`
+     * `'clock-unavailable'` / `'not-current-epoch'`. When the subgraph has not
+     * indexed up to the start of the current epoch, both fees are `NaN`
+     * (`'stale'`); when the schedule is older than
+     * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` by chain time,
+     * `nextPercent` is `NaN`. One chain round trip (epoch + latest block).
      *
      * ```ts
      * const { currentPercent, nextPercent } =
@@ -340,9 +343,14 @@ export class StrategiesFacade {
         poolId: string,
         trancheId: string,
     ): Promise<TranchePerformanceFee> {
-        const epochId = await this._userLending.getCurrentEpoch();
-        const schedule =
-            await this._dataService.getCheckedPerformanceFeeSchedule(epochId);
+        const { epochId, chain } = await currentEpochAndChain(
+            this._dataService,
+            this._userLending,
+        );
+        const schedule = await this._dataService.getCheckedPerformanceFeeSchedule(
+            epochId,
+            chain,
+        );
         return tranchePerformanceFee(
             schedule,
             poolId,
@@ -419,8 +427,7 @@ export class StrategiesFacade {
      * Aggregate platform statistics (TVL, loans, yield, loss rate).
      */
     async getPlatformStats(): Promise<PlatformStats> {
-        const epochId = await this._userLending.getCurrentEpoch();
-        const pools = await this._dataService.getPoolOverview(epochId);
+        const pools = await this._poolOverview();
         return await this._dataService.getLendingTotals(pools);
     }
 
@@ -450,6 +457,25 @@ export class StrategiesFacade {
     // ------------------------------------------------------------------
     // Private helpers
     // ------------------------------------------------------------------
+
+    /**
+     * The pool overview for the current epoch, with ONE chain round trip:
+     * the epoch and the fee checks' chain facts come from the same
+     * `readChainNow()`, and the fee schedule is read alongside the pools.
+     */
+    private async _poolOverview(
+        poolIds?: string[],
+    ): Promise<PoolOverview[]> {
+        const { epochId, chain } = await currentEpochAndChain(
+            this._dataService,
+            this._userLending,
+        );
+        return await this._dataService.getPoolOverview(
+            epochId,
+            poolIds,
+            this._dataService.getCurrentPerformanceFeeSchedule(epochId, chain),
+        );
+    }
 
     private mapPoolToStrategy(pool: PoolOverview): Strategy {
         const tranches: StrategyTranche[] = pool.tranches.map((t) => ({

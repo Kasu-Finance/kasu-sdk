@@ -38,9 +38,9 @@ every fee field is `NaN` (see "When the schedule is unreadable or stale").
 - The current-epoch fee is FINAL once the subgraph has indexed up to the
   epoch start. The next-epoch fee is never final: it is "as of
   `asOfTimestamp`", and `NaN` when the schedule was more than an hour old at
-  read time (`PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, 3600 s; a clock
-  more than `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`, 300 s, behind the
-  subgraph is not trusted either). A result you hold or cache must be re-read
+  read time by CHAIN time (`PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`,
+  3600 s; a subgraph more than 30 s ahead of chain time means that time is
+  lagging, and nothing is trusted). A result you hold or cache must be re-read
   within that window and on every epoch change: the SDK cannot age a value
   you already hold.
 - A late clearing charges the fee of the epoch it CLEARS, so right after a
@@ -61,34 +61,51 @@ every fee field is `NaN` (see "When the schedule is unreadable or stale").
   (`tranche.performanceFeePercent`) and call `weeklyInterest(slices)`.
 - The two breaks above.
 
-### Fees only for the current epoch, by a clock anchored to the chain
+### Fees only for the chain's current epoch, judged by the chain's time
 
-- **Fees only for the current epoch.** Every read that resolves fees for an
-  `epochId` (`getPoolOverview`, `getPoolTranches`, `getUserRequests`,
-  `getPortfolioSummary`, the locking projection) gives them only when that
-  epoch IS the current one by the clock:
-  `start − 300 s ≤ now < start + EPOCH_DURATION_SECONDS − 30 s`
-  (`isCurrentEpochByClock`, `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`). The
-  end fails CLOSED: for the last 30 s of an epoch no fee is given, and a
-  caller still holding the previous epoch after a boundary gets none —
-  never the ended epoch's fee while the chain is already in the next. For a
-  past, future or sentinel epoch — e.g. `getUserRequests(address, '0')` — the
-  data is returned with every fee `NaN` (`unknownReason:
-  'not-current-epoch'`), never the fees of the wrong epoch. Every SDK facade
-  passes the current epoch.
-- **A clock anchored to the chain.** Every freshness and current-epoch
-  decision uses the provider's LATEST BLOCK time, advanced by a monotonic
-  clock (`performance.now()` where the runtime has it, else the wall clock)
-  — not the device clock, which can be hours off:
-  - read on first need and refreshed at most every 10 minutes per service
-    instance (one `getBlock('latest')`), the pending read shared;
-  - a refresh never discards the last good anchor: it is served until the
-    new read resolves; a failed refresh is retried no sooner than 30 s later;
-  - with NO good read yet, the time is unknown and every fee is `NaN`
-    (`unknownReason: 'clock-unavailable'`); the next call reads again. The
-    device clock is never used for the current-epoch decision.
-  - Freshness therefore trusts the RPC's latest block time: an RPC that has
-    stalled together with a stalled subgraph cannot be detected.
+The fee checks keep no clock of their own. Each read that resolves fees asks
+the CHAIN, at read time, for two facts and uses only those
+(`DataService.readChainNow()`): `SystemVariables.currentEpochNumber()` — the
+epoch the chain is in — and the latest block's timestamp — "now". The two
+are read in parallel (one round trip; XDC has no Multicall3, so two calls),
+alongside the subgraph schedule, each bounded by a 10 s timeout so a hanging
+RPC takes the failure path.
+
+- **The epoch passed ≠ the chain's current epoch** → every fee `NaN`
+  (`'not-current-epoch'`); the data is still returned. A past, future or
+  sentinel epoch — e.g. `getUserRequests(address, '0')` — never gets the fees
+  of the wrong epoch, and a caller still holding the previous epoch after a
+  boundary gets none.
+- **The chain's epoch or time unread, timed out or non-finite** → every fee
+  `NaN` (`'clock-unavailable'`); the data is still returned. No device clock
+  is used anywhere, so a device clock hours off (or a sleeping device) can
+  neither hide a rate nor show a wrong one.
+- **A consistency belt with chain now**:
+  `start(E) − 300 s ≤ now < start(E) + EPOCH_DURATION_SECONDS − 30 s`
+  (`isCurrentEpochByClock`); the last 30 s of an epoch fail closed.
+- **The current-epoch fee** needs `asOfTimestamp ≥ start(E)` (unchanged).
+- **The subgraph ahead of chain now** by more than 30 s
+  (`asOfTimestamp > now + PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`) means
+  the RPC's view of the chain is lagging → `'clock-unavailable'`.
+- **The next-epoch fee** needs `−30 s ≤ now − asOfTimestamp ≤ 3600 s` by
+  chain time (`isNextEpochFeeFresh`; one rule with the one above).
+- `checkPerformanceFeeSchedule(schedule, epoch, epochStart, nowSeconds,
+  chainEpoch?)` stays pure: `nowSeconds` must be chain time or a trusted
+  server clock; `chainEpoch` is optional for a caller with its own trusted
+  epoch and clock.
+- Freshness trusts the RPC's latest block time: an RPC that has stalled
+  together with a stalled subgraph cannot be detected.
+
+**Request budget.** Per fee-carrying read: +1 subgraph request (the
+schedule; more only past 1000 checkpoints per scope) and +1 RPC round trip
+(`currentEpochNumber()` + `getBlock('latest')`, two parallel calls).
+`epochStartTimestamp(E)` is read once per epoch per instance. The facade
+reads that need the current epoch anyway (`kasu.strategies.getAll` /
+`getVisible` / `getById` / `getPlatformStats` / `getTranchePerformanceFee`,
+`kasu.portfolio.getPositions` / `getTransactionHistory` /
+`getRequestStates`) take it from that same chain read and pass it on, so
+they make no second epoch read (`getCurrentEpoch()` only as a fallback when
+the chain's epoch could not be read).
 
 ### When the schedule is unreadable or stale
 
@@ -130,7 +147,8 @@ epoch gives unknown fees (`unchecked`). Never the old global fee.
   `feePercentOf` (held-now fee), `offerFeePercentOf` (offered fee),
   `isScheduleCurrentFor`, `isNextEpochFeeFresh`,
   `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (3600),
-  `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300), `isCurrentEpochByClock`,
+  `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300 — how early before an
+  epoch's start `now` may be), `isCurrentEpochByClock`,
   `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS` (30),
   `EPOCH_DURATION_SECONDS` (604 800, `SystemVariables.epochDuration()`),
   `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`,
@@ -160,9 +178,12 @@ epoch gives unknown fees (`unchecked`). Never the old global fee.
   positions and the summary).
 - Optional third parameter `feeSchedule` on `DataService.getPoolOverview` and
   fourth on `Portfolio.getPortfolioSummary` (a schedule or its pending read);
-  optional LOCAL clock parameters `nowMs` on the `DataService` (4th) and
-  `KSULocking` (3rd) constructors, default `Date.now`, anchored to the chain
-  as above.
+  `DataService.readChainNow()` and the type `ChainNow` (`{ epoch,
+  nowSeconds }`, `NaN` where unread); an optional `chain` parameter on
+  `DataService.getCurrentPerformanceFeeSchedule`,
+  `DataService.getCheckedPerformanceFeeSchedule` and
+  `UserLending.getUserRequests` (a `readChainNow()` result or its pending
+  read, so the chain is not asked twice).
 - `BestTranche.netApy`; optional `InterestSlice.feePercent`.
 
 ### Changed

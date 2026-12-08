@@ -19,7 +19,6 @@ import {
 import { poolTvl, PoolTvlHistoryEntry } from '../../domain/pool-tvl';
 import { epochRateToApy } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
-import { ChainClock, defaultMonotonicMs } from '../chain-clock';
 import { getSystemVariablesQuery } from '../Locking/queries';
 import { SystemVariables } from '../Locking/types';
 import { epochNumberOf, filterArray, isEmptyHistoryError } from '../shared';
@@ -40,9 +39,14 @@ import {
     RiskManagementGroupDirectus,
 } from './directus-types';
 import {
+    ChainNow,
+    CheckedPerformanceFeeReads,
     fetchCheckedPerformanceFeeSchedule,
     fetchCurrentPerformanceFeeSchedule,
     fetchPerformanceFeeSchedule,
+    PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS,
+    readChainNow,
+    withTimeout,
 } from './performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
@@ -114,10 +118,8 @@ export class DataService {
     private readonly _provider: Provider | undefined;
     /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
     private readonly _epochStarts = new Map<number, Promise<number>>();
-    /** The chain's time, advanced monotonically, for the fee checks. */
-    private readonly _chainClock: ChainClock;
-    /** `performance.now()` when available, else the wall clock (`nowMs`). */
-    private _monotonicMs: () => number;
+    /** How long a chain read for the fee checks may take, milliseconds. */
+    private readonly _chainReadTimeoutMs = PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS;
     /** Immutable past-block reads, kept for the life of this instance. */
     private readonly _tvlHistoryCache = new PastBlockCache();
 
@@ -129,30 +131,14 @@ export class DataService {
      * `NO_HISTORY_PROVIDER_MESSAGE`. Never the default provider: a pruned
      * node refuses old blocks.
      */
-    /**
-     * @param nowMs - the wall clock, `Date.now` unless injected (tests). The
-     * fee checks do NOT trust it: they use the chain's latest block time,
-     * advanced by `performance.now()` (or this clock where that is missing),
-     * re-read at most every 10 minutes (`ChainClock`).
-     */
     constructor(
         private _kasuConfig: SdkConfig,
         signerOrProvider: Signer | Provider,
         historyProvider?: Provider,
-        private readonly _nowMs: () => number = Date.now,
     ) {
         this._provider = Signer.isSigner(signerOrProvider)
             ? signerOrProvider.provider
             : signerOrProvider;
-        this._monotonicMs = defaultMonotonicMs(() => this._nowMs());
-        this._chainClock = new ChainClock(
-            async () => {
-                if (!this._provider) throw new Error('no provider');
-                const block = await this._provider.getBlock('latest');
-                return block.timestamp;
-            },
-            () => this._monotonicMs(),
-        );
         this._externalTvlAbi = KasuPoolExternalTVLAbi__factory.connect(
             _kasuConfig.contracts.ExternalTVL,
             signerOrProvider,
@@ -628,10 +614,10 @@ export class DataService {
      * or the subgraph is behind the start of `epochId`, those fields are
      * `NaN` and the pools are still returned.
      *
-     * Fees are returned only when `epochId` is the current epoch (by the
-     * chain-anchored clock, `isCurrentEpochByClock`); for a past, future or
-     * sentinel epoch (e.g. `'0'`) the data is returned with every fee `NaN`
-     * (`not-current-epoch`).
+     * Fees are returned only when `epochId` is the current epoch — the
+     * chain's `currentEpochNumber()`, read at the same time; for a past,
+     * future or sentinel epoch (e.g. `'0'`) the data is returned with every
+     * fee `NaN` (`not-current-epoch`).
      *
      * @param feeSchedule optional: a schedule (or its pending read) from
      *   `getCurrentPerformanceFeeSchedule(epochId)`, so a caller that needs it
@@ -972,43 +958,77 @@ export class DataService {
     }
 
     /**
-     * The fee schedule CHECKED for `currentEpoch` — what every read that
-     * resolves the current epoch's fees uses. NEVER rejects:
+     * What the chain says now: its current epoch
+     * (`SystemVariables.currentEpochNumber()`) and its latest block's time —
+     * one round trip (two calls in parallel), each bounded by a 10 s timeout.
+     * NEVER rejects: a part that fails or times out is `NaN`. The fee checks
+     * use these two facts and no clock of their own; a facade that needs the
+     * current epoch anyway reads it from here and passes the result on, so
+     * the chain is asked once per read.
+     */
+    async readChainNow(): Promise<ChainNow> {
+        return await readChainNow(
+            {
+                currentEpochNumber: () =>
+                    this._systemVariablesAbi.currentEpochNumber(),
+                latestBlockTimestamp: async () => {
+                    if (!this._provider) throw new Error('no provider');
+                    return (await this._provider.getBlock('latest')).timestamp;
+                },
+            },
+            this._chainReadTimeoutMs,
+        );
+    }
+
+    /**
+     * The fee schedule CHECKED for `currentEpoch` against the chain — what
+     * every read that resolves the current epoch's fees uses. NEVER rejects:
+     * - the chain in another epoch (`currentEpochNumber()` ≠ `currentEpoch`)
+     *   → unknown (`not-current-epoch`);
+     * - the chain's epoch or latest block time unreadable or timed out, or
+     *   the subgraph more than 30 s ahead of that time → unknown
+     *   (`clock-unavailable`); no device clock is used instead;
      * - the subgraph not yet indexed up to the start of `currentEpoch`
-     *   (`isScheduleCurrentFor`) → unknown (`unknownReason: 'stale'`);
-     * - older than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` at read time
-     *   (or a clock more than `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` behind
-     *   it) → next-epoch fees unknown (`nextEpochFeeFresh: false`), current
+     *   (`isScheduleCurrentFor`) → unknown (`stale`);
+     * - older than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` by chain
+     *   time → next-epoch fees unknown (`nextEpochFeeFresh: false`), current
      *   ones known. Judged once, now: a result held or cached must be re-read
      *   within that window and on every epoch change;
-     * - any read failed (schedule, epoch start, block time) → unknown
+     * - the schedule or the epoch start unreadable → unknown
      *   (`unreadable`), with one warning.
      * Tagged `checkedForEpoch: currentEpoch`, so it can be passed to
      * `getPoolOverview` / `Portfolio.getPortfolioSummary` for that epoch.
+     *
+     * @param chain optional: a `readChainNow()` result (or its pending read)
+     *   the caller already has, so the chain is not asked twice.
      */
     async getCurrentPerformanceFeeSchedule(
         currentEpoch: string | number,
+        chain?: ChainNow | Promise<ChainNow>,
     ): Promise<PerformanceFeeSchedule> {
         const epoch = epochNumberOf(currentEpoch);
         return await fetchCurrentPerformanceFeeSchedule(
             this._feeRequest,
             epoch,
-            this._feeReads(epoch),
+            this._feeReads(epoch, chain),
         );
     }
 
     /**
-     * `getCurrentPerformanceFeeSchedule`, but REJECTS when a read fails
-     * (a stale subgraph still gives the unknown schedule).
+     * `getCurrentPerformanceFeeSchedule`, but REJECTS when the subgraph
+     * schedule or the epoch start cannot be read. A chain epoch or time that
+     * cannot be read does NOT reject: it gives the unknown schedule
+     * (`clock-unavailable`), as a stale subgraph gives `stale`.
      */
     async getCheckedPerformanceFeeSchedule(
         currentEpoch: string | number,
+        chain?: ChainNow | Promise<ChainNow>,
     ): Promise<PerformanceFeeSchedule> {
         const epoch = epochNumberOf(currentEpoch);
         return await fetchCheckedPerformanceFeeSchedule(
             this._feeRequest,
             epoch,
-            this._feeReads(epoch),
+            this._feeReads(epoch, chain),
         );
     }
 
@@ -1026,9 +1046,13 @@ export class DataService {
         }
         const cached = this._epochStarts.get(n);
         if (cached) return await cached;
-        const read = this._systemVariablesAbi
-            .epochStartTimestamp(n)
-            .then((start) => start.toNumber());
+        // Bounded, so a hanging RPC takes the failure path (and the hung read
+        // is dropped from the memo like any failed one).
+        const read = withTimeout(
+            this._systemVariablesAbi.epochStartTimestamp(n),
+            this._chainReadTimeoutMs,
+            'epochStartTimestamp',
+        ).then((start) => start.toNumber());
         this._epochStarts.set(n, read);
         read.catch(() => {
             if (this._epochStarts.get(n) === read) this._epochStarts.delete(n);
@@ -1074,17 +1098,25 @@ export class DataService {
         if (!this._provider) {
             throw new Error('no provider to read the block time from');
         }
-        const block = await this._provider.getBlock(blockNumber);
+        const block = await withTimeout(
+            this._provider.getBlock(blockNumber),
+            this._chainReadTimeoutMs,
+            'getBlock',
+        );
         return block.timestamp;
     };
 
     private _feeReads(
         epoch: number,
-    ): Parameters<typeof fetchCheckedPerformanceFeeSchedule>[2] {
+        chain?: ChainNow | Promise<ChainNow>,
+    ): CheckedPerformanceFeeReads {
         return {
             blockTimestamp: this._blockTimestamp,
             epochStartTimestamp: () => this.getEpochStartTimestamp(epoch),
-            nowSeconds: () => this._chainClock.nowSeconds(),
+            chainNow: () =>
+                chain !== undefined
+                    ? Promise.resolve(chain)
+                    : this.readChainNow(),
         };
     }
 
@@ -1233,10 +1265,10 @@ export class DataService {
      * Every tranche with its APY, deposit bounds and performance fees for
      * `epochId`.
      *
-     * Fees are returned only when `epochId` is the current epoch (by the
-     * chain-anchored clock, `isCurrentEpochByClock`); for a past, future or
-     * sentinel epoch (e.g. `'0'`) the data is returned with every fee `NaN`
-     * (`not-current-epoch`).
+     * Fees are returned only when `epochId` is the current epoch — the
+     * chain's `currentEpochNumber()`, read at the same time; for a past,
+     * future or sentinel epoch (e.g. `'0'`) the data is returned with every
+     * fee `NaN` (`not-current-epoch`).
      */
     async getPoolTranches(
         epochId: string,

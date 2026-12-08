@@ -394,6 +394,32 @@ describe('isCurrentEpochByClock — fees only for the epoch the clock is in', ()
         expect(checked.unknownReason).toBe('stale');
         expect(tranchePerformanceFee(checked, POOL, JUNIOR, CURRENT + 1).currentPercent).toBeNaN();
     });
+    it("the chain's epoch: ≠ the caller's → not-current-epoch; NaN → clock-unavailable; omitted → the clock alone", () => {
+        const now = START + 3 * 86_400;
+        const read = schedule({ asOfTimestamp: now - 60 });
+        expect(checkPerformanceFeeSchedule(read, CURRENT, START, now, CURRENT + 1).unknownReason).toBe(
+            'not-current-epoch',
+        );
+        expect(checkPerformanceFeeSchedule(read, CURRENT, START, now, NaN).unknownReason).toBe(
+            'clock-unavailable',
+        );
+        expect(checkPerformanceFeeSchedule(read, CURRENT, START, now, CURRENT).checkedForEpoch).toBe(
+            CURRENT,
+        );
+        // A caller with its own trusted epoch and server clock omits it.
+        expect(checkPerformanceFeeSchedule(read, CURRENT, START, now).checkedForEpoch).toBe(CURRENT);
+    });
+    it('the subgraph more than 30 s ahead of now → clock-unavailable; 30 s → known', () => {
+        const now = START + 3 * 86_400;
+        expect(
+            checkPerformanceFeeSchedule(schedule({ asOfTimestamp: now + 31 }), CURRENT, START, now)
+                .unknownReason,
+        ).toBe('clock-unavailable');
+        expect(
+            checkPerformanceFeeSchedule(schedule({ asOfTimestamp: now + 30 }), CURRENT, START, now)
+                .unknownReason,
+        ).toBeUndefined();
+    });
     it('no usable clock → clock-unavailable', () => {
         const read = schedule({ asOfTimestamp: START + 60 });
         expect(checkPerformanceFeeSchedule(read, CURRENT, START, NaN).unknownReason).toBe(
@@ -441,13 +467,13 @@ describe('isNextEpochFeeFresh — the next-epoch fee is never final', () => {
         expect(isNextEpochFeeFresh(s, AS_OF + MAX)).toBe(true);
         expect(isNextEpochFeeFresh(s, AS_OF + MAX + 1)).toBe(false);
     });
-    it('a clock behind the subgraph: up to the skew → fresh; further → not', () => {
-        const SKEW = PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS;
-        expect(SKEW).toBe(300);
+    it('now behind the subgraph: up to 30 s → fresh; further → not (now is lagging)', () => {
+        const MARGIN = PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS;
         expect(isNextEpochFeeFresh(s, AS_OF - 10)).toBe(true);
-        expect(isNextEpochFeeFresh(s, AS_OF - 299)).toBe(true);
-        expect(isNextEpochFeeFresh(s, AS_OF - SKEW)).toBe(true);
-        expect(isNextEpochFeeFresh(s, AS_OF - SKEW - 1)).toBe(false);
+        expect(isNextEpochFeeFresh(s, AS_OF - MARGIN)).toBe(true);
+        expect(isNextEpochFeeFresh(s, AS_OF - MARGIN - 1)).toBe(false);
+        // The skew constant now only bounds how early an epoch may start.
+        expect(PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS).toBe(300);
     });
     it('no asOfTimestamp or no clock → not fresh', () => {
         expect(isNextEpochFeeFresh(schedule(), AS_OF)).toBe(false);

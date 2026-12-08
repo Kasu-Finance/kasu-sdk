@@ -456,10 +456,10 @@ export class Portfolio {
     }
 
     /**
-     * Fees are returned only when `currentEpoch` is the current epoch (by the
-     * chain-anchored clock, `isCurrentEpochByClock`); for a past, future or
-     * sentinel epoch (e.g. `'0'`) the data is returned with every fee `NaN`
-     * (`not-current-epoch`).
+     * Fees are returned only when `currentEpoch` is the current epoch — the
+     * chain's `currentEpochNumber()`, read at the same time; for a past,
+     * future or sentinel epoch (e.g. `'0'`) the data is returned with every
+     * fee `NaN` (`not-current-epoch`).
      *
      * @param feeSchedule optional: the schedule (or its pending read) from
      *   `DataService.getCurrentPerformanceFeeSchedule(currentEpoch)` (so

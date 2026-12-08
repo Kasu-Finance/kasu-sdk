@@ -37,6 +37,7 @@ import {
     createDirectusClient,
     KasuDirectusClient,
 } from '../DataService/directus-client';
+import { ChainNow } from '../DataService/performance-fees';
 import { epochNumberOf } from '../shared';
 
 import { mapUserRequestEventType } from './helper';
@@ -425,14 +426,18 @@ export class UserLending {
      * Every request of `userAddress`, with each request's and event's
      * tranche performance fee for `epochId`.
      *
-     * Fees are returned only when `epochId` is the current epoch (by the
-     * chain-anchored clock, `isCurrentEpochByClock`); for a past, future or
-     * sentinel epoch (e.g. `'0'`) the data is returned with every fee `NaN`
-     * (`not-current-epoch`).
+     * Fees are returned only when `epochId` is the current epoch — the
+     * chain's `currentEpochNumber()`, read at the same time; for a past,
+     * future or sentinel epoch (e.g. `'0'`) the data is returned with every
+     * fee `NaN` (`not-current-epoch`).
+     *
+     * @param chain optional: a `DataService.readChainNow()` result (or its
+     *   pending read) the caller already has, so the chain is not asked twice.
      */
     async getUserRequests(
         userAddress: `0x${string}`,
         epochId: string,
+        chain?: ChainNow | Promise<ChainNow>,
     ): Promise<UserRequest[]> {
         const trancheNames: string[][] = [
             ['Senior'],
@@ -459,7 +464,7 @@ export class UserLending {
                 : [],
             // One schedule read per call, for every request's tranche fee.
             // Never rejects: unknown (every fee NaN) when unreadable or stale.
-            this._dataService.getCurrentPerformanceFeeSchedule(epochId),
+            this._dataService.getCurrentPerformanceFeeSchedule(epochId, chain),
         ]);
 
         const retn: UserRequest[] = [];

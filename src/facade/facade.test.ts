@@ -245,6 +245,11 @@ describe('StrategiesFacade — subheading and liteDescription', () => {
         const facade = new StrategiesFacade(
             {
                 getPoolOverview: jest.fn().mockResolvedValue([pool(over)]),
+                // The facade's one chain read: epoch 1, its fee check.
+                readChainNow: jest
+                    .fn()
+                    .mockResolvedValue({ epoch: 1, nowSeconds: 1 }),
+                getCurrentPerformanceFeeSchedule: jest.fn().mockResolvedValue({}),
             } as unknown as DataService,
             {
                 getCurrentEpoch: jest.fn().mockResolvedValue('1'),
@@ -311,6 +316,11 @@ describe('StrategiesFacade — summary', () => {
         const facade = new StrategiesFacade(
             {
                 getPoolOverview: jest.fn().mockResolvedValue([pool(over)]),
+                // The facade's one chain read: epoch 1, its fee check.
+                readChainNow: jest
+                    .fn()
+                    .mockResolvedValue({ epoch: 1, nowSeconds: 1 }),
+                getCurrentPerformanceFeeSchedule: jest.fn().mockResolvedValue({}),
             } as unknown as DataService,
             {
                 getCurrentEpoch: jest.fn().mockResolvedValue('1'),
@@ -634,6 +644,11 @@ describe('StrategiesFacade details fields', () => {
         const facade = new StrategiesFacade(
             {
                 getPoolOverview: jest.fn().mockResolvedValue([pool(over)]),
+                // The facade's one chain read: epoch 1, its fee check.
+                readChainNow: jest
+                    .fn()
+                    .mockResolvedValue({ epoch: 1, nowSeconds: 1 }),
+                getCurrentPerformanceFeeSchedule: jest.fn().mockResolvedValue({}),
             } as unknown as DataService,
             {
                 getCurrentEpoch: jest.fn().mockResolvedValue('1'),
@@ -1179,7 +1194,9 @@ describe('PortfolioFacade.getRequestStates()', () => {
         } as unknown as UserLending;
 
         const facade = new PortfolioFacade(
-            {} as unknown as DataService,
+            {
+                readChainNow: () => Promise.resolve({ epoch: 42, nowSeconds: 1 }),
+            } as unknown as DataService,
             userLending,
             {} as unknown as Portfolio,
         );
@@ -1200,7 +1217,9 @@ describe('PortfolioFacade.getRequestStates()', () => {
         } as unknown as UserLending;
 
         const facade = new PortfolioFacade(
-            {} as unknown as DataService,
+            {
+                readChainNow: () => Promise.resolve({ epoch: 42, nowSeconds: 1 }),
+            } as unknown as DataService,
             userLending,
             {} as unknown as Portfolio,
         );

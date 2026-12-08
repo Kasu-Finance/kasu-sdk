@@ -55,6 +55,7 @@ export {
     PoolTvlHistoryTimeoutError,
 } from './services/DataService/tvl-history';
 export { NO_HISTORY_PROVIDER_MESSAGE } from './services/DataService/data-service';
+export type { ChainNow } from './services/DataService/performance-fees';
 
 export type {
     UserLock,

@@ -8,6 +8,7 @@ import { UserLending } from '../UserLending/user-lending';
 
 import { DataService } from './data-service';
 import {
+    ChainNow,
     fetchCurrentPerformanceFeeSchedule,
     fetchPerformanceFeeSchedule,
     PERFORMANCE_FEE_PAGE_SIZE,
@@ -32,11 +33,10 @@ const DEFAULT_NOW = epochStart(120) + 3 * 86_400;
 const META_DEFAULT = { number: 5000, timestamp: DEFAULT_NOW - 60 };
 /** The chain's latest block time ("true now"); tests move it. */
 let chainNow = DEFAULT_NOW;
-/** The device's local clock; equal to the chain's unless a test skews it. */
-let localNow = DEFAULT_NOW;
+/** The epoch the chain is in at `chainNow`. */
+const chainEpoch = (): number => 120 + Math.floor((chainNow - epochStart(120)) / WEEK);
 beforeEach(() => {
     chainNow = DEFAULT_NOW;
-    localNow = DEFAULT_NOW;
 });
 
 interface Row {
@@ -233,15 +233,55 @@ describe('fetchCurrentPerformanceFeeSchedule — never rejects; unknown when unr
         options: {
             epochStart?: () => Promise<number>;
             now?: number;
+            chainEpoch?: number;
             blockTimestamp?: (n: number) => Promise<number>;
         } = {},
     ): ReturnType<typeof fetchCurrentPerformanceFeeSchedule> =>
         fetchCurrentPerformanceFeeSchedule(asRequest(request), 120, {
             epochStartTimestamp:
                 options.epochStart ?? ((): Promise<number> => Promise.resolve(start)),
-            nowSeconds: (): number => options.now ?? start + 60,
+            chainNow: (): Promise<ChainNow> =>
+                Promise.resolve({
+                    epoch: options.chainEpoch ?? 120,
+                    nowSeconds: options.now ?? start + 60,
+                }),
             blockTimestamp: options.blockTimestamp,
         });
+
+    it('the chain in epoch 121 while the caller asks for 120 → not-current-epoch', async () => {
+        const schedule = await read(at(start), { chainEpoch: 121 });
+        expect(schedule.unknownReason).toBe('not-current-epoch');
+    });
+
+    it("the chain's epoch or time unread (NaN) → clock-unavailable", async () => {
+        expect((await read(at(start), { chainEpoch: NaN })).unknownReason).toBe(
+            'clock-unavailable',
+        );
+        expect((await read(at(start), { now: NaN })).unknownReason).toBe(
+            'clock-unavailable',
+        );
+    });
+
+    it('the subgraph 31 s ahead of chain now → clock-unavailable; 30 s → known', async () => {
+        const now = start + 600;
+        expect((await read(at(now + 31), { now })).unknownReason).toBe(
+            'clock-unavailable',
+        );
+        const ok = await read(at(now + 30), { now });
+        expect(ok.unknownReason).toBeUndefined();
+        expect(ok.nextEpochFeeFresh).toBe(true);
+    });
+
+    it('the next-epoch fee: 3600 s old by chain time → fresh; 3601 s → not', async () => {
+        const asOf = start + 10;
+        const at3600 = await read(at(asOf), { now: asOf + PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS });
+        expect(at3600.nextEpochFeeFresh).toBe(true);
+        const at3601 = await read(at(asOf), {
+            now: asOf + PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS + 1,
+        });
+        expect(at3601.nextEpochFeeFresh).toBe(false);
+        expect(at3601.unknownReason).toBeUndefined();
+    });
 
     it('indexed exactly up to the epoch start → the schedule, tagged for the epoch', async () => {
         const schedule = await read(at(start));
@@ -350,7 +390,7 @@ function atChainNow(page: unknown): unknown {
     };
 }
 
-/** Epoch 120 is current; the owner's 20 / 17 / 15 starts at 121. */
+/** Epoch 120 is current; a 20 / 17 / 15 schedule starts at 121. */
 const SCHEDULE_PENDING = firstPage({
     pool: [row('POOL', POOL, 121, '17')],
     tranche: [row('TRANCHE', JUNIOR, 121, '20'), row('TRANCHE', SENIOR, 121, '15')],
@@ -358,6 +398,10 @@ const SCHEDULE_PENDING = firstPage({
 
 const epochStartReads = jest.fn((epoch: number): Promise<BigNumber> =>
     Promise.resolve(BigNumber.from(epochStart(Number(epoch)))),
+);
+/** `SystemVariables.currentEpochNumber()`: the chain's epoch at `chainNow`. */
+const chainEpochReads = jest.fn(
+    (): Promise<BigNumber> => Promise.resolve(BigNumber.from(chainEpoch())),
 );
 const blockReads = jest.fn((block: number | string) =>
     Promise.resolve(
@@ -384,16 +428,17 @@ function service(answer: (document: string) => unknown): {
         _graph: unknown;
         _systemVariablesAbi: unknown;
         _provider: unknown;
-        _nowMs: unknown;
-        _monotonicMs: unknown;
+        _chainReadTimeoutMs: unknown;
         getOffChainTvl: unknown;
     };
     internals._graph = { request };
-    internals._systemVariablesAbi = { epochStartTimestamp: epochStartReads };
+    internals._systemVariablesAbi = {
+        epochStartTimestamp: epochStartReads,
+        currentEpochNumber: chainEpochReads,
+    };
     internals._provider = { getBlock: blockReads };
-    internals._nowMs = (): number => localNow * 1000;
-    // The monotonic source the chain clock advances by: the device clock here.
-    internals._monotonicMs = (): number => localNow * 1000;
+    // Short, so the hanging-RPC test finishes quickly.
+    internals._chainReadTimeoutMs = 50;
     internals.getOffChainTvl = (): Promise<Map<string, string>> =>
         Promise.resolve(new Map());
     return { data, request };
@@ -443,7 +488,6 @@ describe('DataService — tranche performance fees', () => {
 
     it('getPoolOverview: in the epoch the change starts, current and next agree', async () => {
         chainNow = epochStart(121) + 3 * 86_400;
-        localNow = chainNow;
         const { data } = service(overviewAnswer(atChainNow(SCHEDULE_PENDING)));
         const [pool] = await data.getPoolOverview('121');
         expect(feesOf(pool.tranches)).toEqual([
@@ -517,10 +561,8 @@ describe('DataService — tranche performance fees', () => {
     });
 
     it('getPoolOverview: an old schedule keeps the current fee and makes the next one NaN', async () => {
-        // An hour and a second after the subgraph's block, on chain and on
-        // the device.
+        // An hour and a second after the subgraph's block, by chain time.
         chainNow = META_DEFAULT.timestamp + PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS + 1;
-        localNow = chainNow;
         const { data } = service(overviewAnswer(SCHEDULE_PENDING));
         const [pool] = await data.getPoolOverview('120');
         expect(pool.tranches[0].performanceFeePercent).toBe(10);
@@ -640,7 +682,6 @@ describe('kasu.strategies.getTranchePerformanceFee — current vs next across a 
             facade(SCHEDULE_PENDING, '120').getTranchePerformanceFee(POOL, JUNIOR),
         ).resolves.toEqual({ epoch: 120, currentPercent: 10, nextPercent: 20 });
         chainNow = epochStart(121) + 3 * 86_400;
-        localNow = chainNow;
         await expect(
             facade(atChainNow(SCHEDULE_PENDING), '121').getTranchePerformanceFee(POOL, JUNIOR),
         ).resolves.toEqual({ epoch: 121, currentPercent: 20, nextPercent: 20 });
@@ -661,68 +702,91 @@ describe('kasu.strategies.getTranchePerformanceFee — current vs next across a 
     });
 });
 
-describe('the chain-anchored clock (DataService)', () => {
+describe('the chain decides — no clock of our own (DataService)', () => {
     beforeEach(quiet);
     afterEach(() => jest.restoreAllMocks());
-
-    it.each([
-        ['2 h behind', -7200],
-        ['2 h ahead', 7200],
-    ])('a device clock %s, chain at true now → the next-epoch fee is still known', async (_label, skew) => {
-        localNow = DEFAULT_NOW + skew;
-        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
-        const [pool] = await data.getPoolOverview('120');
-        expect(pool.tranches[0].performanceFeePercent).toBe(10);
-        expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBe(20);
-    });
 
     const latestReads = (): number =>
         blockReads.mock.calls.filter(([block]) => block === 'latest').length;
 
-    it('a failed FIRST read → every fee NaN (clock-unavailable), never the device clock; the next call recovers', async () => {
-        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
-        blockReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
-        const schedule = await data.getCurrentPerformanceFeeSchedule('120');
-        expect(schedule.unknownReason).toBe('clock-unavailable');
+    it('caller epoch E while the chain says E + 1 → not-current-epoch, whatever the device clock says', async () => {
+        // The chain is 2 h into epoch 121; the device clock is frozen in 120.
+        chainNow = epochStart(121) + 7200;
+        jest.spyOn(Date, 'now').mockReturnValue((epochStart(120) + 3600) * 1000);
+        const { data } = service(overviewAnswer(atChainNow(SCHEDULE_PENDING)));
         const [pool] = await data.getPoolOverview('120');
-        expect(pool.tranches[0].performanceFeePercent).toBe(10);
-        expect(pool.tranches[0].nextEpochPerformanceFeePercent).toBe(20);
+        for (const t of pool.tranches) expect(t.performanceFeePercent).toBeNaN();
+        expect((await data.getCurrentPerformanceFeeSchedule('120')).unknownReason).toBe(
+            'not-current-epoch',
+        );
     });
 
-    it('a good anchor, then a failed refresh → the good anchor is kept (device clock jumped 2 h)', async () => {
+    it.each([
+        ['frozen', 0],
+        ['6 h behind', -6 * 3600_000],
+        ['6 h ahead', 6 * 3600_000],
+    ])('a device clock %s changes nothing', async (_label, shiftMs) => {
+        jest.spyOn(Date, 'now').mockReturnValue(DEFAULT_NOW * 1000 + shiftMs);
         const { data } = service(overviewAnswer(SCHEDULE_PENDING));
-        await data.getPoolOverview('120');
-        blockReads.mockClear();
-        // 10 minutes pass on the monotonic clock; the chain agrees.
-        localNow += 600;
-        chainNow += 600;
-        blockReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
         const [pool] = await data.getPoolOverview('120');
-        expect(latestReads()).toBe(1);
-        expect(pool.tranches[0].performanceFeePercent).toBe(10);
-        // The device's WALL clock jumps 2 h; the anchored time does not.
-        (data as unknown as { _nowMs: unknown })._nowMs = (): number =>
-            (localNow + 7200) * 1000;
-        const [again] = await data.getPoolOverview('120');
-        expect(again.tranches[0].nextEpochPerformanceFeePercent).toBe(20);
-        // Inside the 30 s retry floor: no new read.
+        expect(feesOf(pool.tranches)).toEqual([
+            [10, 20],
+            [10, 17],
+            [10, 15],
+        ]);
+    });
+
+    it('the chain read rejects → data returned, every fee NaN, clock-unavailable', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        chainEpochReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
+        const [pool] = await data.getPoolOverview('120');
+        expect(pool.tranches).toHaveLength(3);
+        for (const t of pool.tranches) expect(t.performanceFeePercent).toBeNaN();
+        blockReads.mockImplementationOnce(() => Promise.reject(new Error('rpc down')));
+        expect((await data.getCurrentPerformanceFeeSchedule('120')).unknownReason).toBe(
+            'clock-unavailable',
+        );
+    });
+
+    it('the chain read hangs past the timeout → data returned, fees NaN, no hang', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        blockReads.mockImplementationOnce(
+            () => new Promise<never>(() => undefined),
+        );
+        const [pool] = await data.getPoolOverview('120');
+        expect(pool.tranches).toHaveLength(3);
+        for (const t of pool.tranches) expect(t.performanceFeePercent).toBeNaN();
+    });
+
+    it('ONE chain round trip per read: one currentEpochNumber, one latest block', async () => {
+        const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        chainEpochReads.mockClear();
+        blockReads.mockClear();
+        await data.getPoolOverview('120');
+        expect(chainEpochReads).toHaveBeenCalledTimes(1);
         expect(latestReads()).toBe(1);
     });
 
-    it('the offset is read once, and refreshed after 10 minutes — not before', async () => {
+    it('the facade reads ask the chain once — the epoch and the fee check share it', async () => {
         const { data } = service(overviewAnswer(SCHEDULE_PENDING));
+        const getCurrentEpoch = jest.fn();
+        const facade = new StrategiesFacade(data, {
+            getCurrentEpoch,
+        } as unknown as UserLending);
+        chainEpochReads.mockClear();
         blockReads.mockClear();
-        await data.getPoolOverview('120');
-        await data.getPoolOverview('120');
+        const strategies = await facade.getAll();
+        expect(strategies[0].tranches[0].performanceFeePercent).toBe(10);
+        expect(chainEpochReads).toHaveBeenCalledTimes(1);
         expect(latestReads()).toBe(1);
-        localNow += 599;
-        chainNow += 599;
-        await data.getPoolOverview('120');
+        expect(getCurrentEpoch).not.toHaveBeenCalled();
+
+        chainEpochReads.mockClear();
+        blockReads.mockClear();
+        await facade.getTranchePerformanceFee(POOL, JUNIOR);
+        expect(chainEpochReads).toHaveBeenCalledTimes(1);
         expect(latestReads()).toBe(1);
-        localNow += 1;
-        chainNow += 1;
-        await data.getPoolOverview('120');
-        expect(latestReads()).toBe(2);
+        expect(getCurrentEpoch).not.toHaveBeenCalled();
     });
 });
 
