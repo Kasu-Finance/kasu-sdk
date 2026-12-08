@@ -1,5 +1,6 @@
 import { PoolOverview, TrancheData } from '../services/DataService/types';
 
+import { feePercentOf } from './performance-fee';
 import { netEffectiveApy } from './rates';
 import { trancheHasCapacity } from './tranches';
 
@@ -49,25 +50,40 @@ function tranchesOf(tranches: TrancheData[] | undefined): TrancheData[] {
 export interface BestTranche {
     pool: PoolOverview;
     tranche: TrancheData;
-    /** Base variable-rate APY as a decimal fraction (e.g. `0.12`). */
+    /** Base variable-rate GROSS APY as a decimal fraction (e.g. `0.12`). */
     apy: number;
+    /**
+     * That rate NET of the tranche's own performance fee
+     * (`netEffectiveApy(apy, tranche.performanceFeePercent)`) — the figure
+     * the pick is ranked by.
+     */
+    netApy: number;
 }
 
 /**
  * The highest-yielding tranche that still has capacity, across all pools.
  *
- * Compares `tranche.apy` — the base variable rate — NOT `minApy`/`maxApy`,
- * which the data service widens with fixed-term-deposit variants. A headline
- * naming one tranche should advertise the rate every depositor gets, not an
- * FTD-locked uplift.
+ * Compares the NET base variable rate — `tranche.apy` netted with that
+ * tranche's own `performanceFeePercent` — NOT `minApy`/`maxApy`, which the
+ * data service widens with fixed-term-deposit variants. A headline naming one
+ * tranche should advertise the rate every depositor gets, not an FTD-locked
+ * uplift. Fees can differ per tranche (e.g. 20% / 17% / 15%), so the tranche
+ * with the highest GROSS rate is not necessarily the one paying a lender the
+ * most; the comparison is made after netting.
  *
  * Capacity is gated by the shared `trancheHasCapacity` (≥ 1 stable unit), so
- * full tranches never win. Ties on APY break toward more remaining capacity.
- * Returns `null` when no tranche qualifies (empty list, all full, or all rates
- * unset) — callers fall back to static copy.
+ * full tranches never win. Ties on the net rate break toward more remaining
+ * capacity. Returns `null` when no tranche qualifies (empty list, all full,
+ * or all rates unset) — callers fall back to static copy — and, FAILING
+ * CLOSED, when a qualifying tranche has no usable fee: an unranked tranche
+ * could be the best one.
+ *
+ * @param feePercent optional, legacy: a single fee 0..100 used only for a
+ *   tranche that carries no `performanceFeePercent` of its own.
  */
 export function pickHighestYieldTranche(
     pools?: PoolOverview[] | null,
+    feePercent?: number,
 ): BestTranche | null {
     if (!pools?.length) return null;
 
@@ -80,15 +96,24 @@ export function pickHighestYieldTranche(
             const apy = parseFloat(tranche.apy);
             if (!Number.isFinite(apy) || apy <= 0) continue;
 
+            const netApy = netEffectiveApy(
+                apy,
+                feePercentOf(tranche, feePercent),
+            );
+            if (!Number.isFinite(netApy)) return null;
+
             if (!best) {
-                best = { pool, tranche, apy };
+                best = { pool, tranche, apy, netApy };
                 continue;
             }
 
             const capacity = parseFloat(tranche.poolCapacity);
             const bestCapacity = parseFloat(best.tranche.poolCapacity);
-            if (apy > best.apy || (apy === best.apy && capacity > bestCapacity)) {
-                best = { pool, tranche, apy };
+            if (
+                netApy > best.netApy ||
+                (netApy === best.netApy && capacity > bestCapacity)
+            ) {
+                best = { pool, tranche, apy, netApy };
             }
         }
     }
@@ -117,18 +142,26 @@ export function pickHighestYieldTranche(
  * and a tranche that carries no `maxApy` at all still contributes its base
  * rate instead of dropping out.
  *
+ * Each tranche is netted with ITS OWN performance fee
+ * (`tranche.performanceFeePercent`) BEFORE the highest is taken: with fees
+ * that differ per tranche, the highest gross rate need not be the highest
+ * net one.
+ *
  * Capacity-gated by `trancheHasCapacity` — we never advertise a rate no lender
  * could take up.
  *
- * FAIL CLOSED: an out-of-domain fee, or a net rate that is non-finite or ≤ 0,
- * returns `null`. The gross figure is never a substitute, and a caller that
- * does not yet know the fee must not pass `0`.
+ * FAIL CLOSED: a tranche on offer whose fee is unusable, or a ceiling that is
+ * non-finite or ≤ 0, returns `null`. The gross figure is never a substitute,
+ * and a caller that does not yet know the fee must not pass `0`.
  *
- * @param feePercent the chain's performance fee, 0..100 — never a fraction.
+ * @param feePercent DEPRECATED, optional: a single fee 0..100 — never a
+ *   fraction — used ONLY for a tranche that carries no `performanceFeePercent`
+ *   of its own. Every tranche from `getPoolOverview` carries its own, which
+ *   wins; call `maxNetRateCeiling(pools)`.
  */
 export function maxNetRateCeiling(
     pools: PoolOverview[] | undefined | null,
-    feePercent: number,
+    feePercent?: number,
 ): number | null {
     if (!pools?.length) return null;
 
@@ -136,15 +169,19 @@ export function maxNetRateCeiling(
     for (const pool of pools) {
         for (const tranche of tranchesOf(pool.tranches)) {
             if (!trancheHasCapacity(tranche)) continue;
+            let gross = 0;
             for (const raw of [tranche.maxApy, tranche.apy]) {
                 const apy = parseFloat(raw);
-                if (Number.isFinite(apy) && apy > ceiling) ceiling = apy;
+                if (Number.isFinite(apy) && apy > gross) gross = apy;
             }
+            if (gross <= 0) continue;
+            const rate = netEffectiveApy(
+                gross,
+                feePercentOf(tranche, feePercent),
+            );
+            if (!Number.isFinite(rate)) return null;
+            if (rate > ceiling) ceiling = rate;
         }
     }
-    if (ceiling <= 0) return null;
-
-    const rate = netEffectiveApy(ceiling, feePercent);
-    if (!Number.isFinite(rate) || rate <= 0) return null;
-    return rate;
+    return ceiling > 0 ? ceiling : null;
 }

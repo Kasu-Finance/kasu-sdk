@@ -285,6 +285,15 @@ export interface StrategyTranche {
     availableCapacity: string;
     /** Fixed-term deposit options on this tranche. */
     fixedTermOptions: FixedTermOption[];
+    /**
+     * Performance fee charged on this tranche's interest in the current
+     * epoch, percent 0..100 (`15` = 15%) — net `apy`, `minApy`, `maxApy` and
+     * every fixed-term option's `apy` with it (`netEffectiveApy`). `NaN` =
+     * unknown: render "no rate".
+     */
+    performanceFeePercent: number;
+    /** The fee for the next epoch, same units; equal when none is pending. */
+    nextEpochPerformanceFeePercent: number;
     /** Raw `TrancheData` for power-users. */
     _raw: TrancheData;
 }

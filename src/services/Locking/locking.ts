@@ -18,8 +18,10 @@ import {
     IUserManagerAbi__factory,
 } from '../../contracts';
 import { MAX_ADDITIONAL_LOYALTY_LEVELS } from '../../domain/loyalty';
+import { resolvePerformanceFee } from '../../domain/performance-fee';
 import { epochRateToApy, EPOCHS_IN_YEAR } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
+import { fetchPerformanceFeeSchedule } from '../DataService/performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
     getAllTranchesQuery,
@@ -28,6 +30,7 @@ import {
     TrancheConfigurationSubgraphResult,
     TrancheSubgraphResult,
 } from '../DataService/subgraph-types';
+import { epochNumberOf } from '../shared';
 
 import {
     claimedFeesQuery,
@@ -194,6 +197,16 @@ export class KSULocking {
         return await this._contractAbi.userTotalDeposits(userAddress);
     }
 
+    /**
+     * The protocol-fee rewards a new lock of `KSULocked` KASU for
+     * `lockPeriod` is projected to earn in a year, in stable units.
+     *
+     * Each tranche's projected interest is charged with THAT tranche's
+     * performance fee in `epochId` (tranche override, else pool override,
+     * else global — `resolvePerformanceFee`). `NaN` when a tranche that earns
+     * interest has an unknown fee; rejects when the fee schedule cannot be
+     * read.
+     */
     async calculateUserLockProjectedProtocolFeeRewards(
         epochId: string,
         KSULocked: number,
@@ -206,7 +219,7 @@ export class KSULocking {
         const lockingSummarySubgraph: LockingSummarySubgraphResult =
             await this._graph.request(lockingSummariesQuery);
         const lockingSummary = lockingSummarySubgraph.lockingSummaries[0];
-        const totalRKSU = lockingSummary.totalRKsuAmount;
+        const totalRKSU = parseFloat(lockingSummary.totalRKsuAmount);
 
         const lockDetails = await this.lockDetails(lockPeriod);
 
@@ -218,12 +231,17 @@ export class KSULocking {
         const systemVariables: SystemVariables = await this._graph.request(
             getSystemVariablesQuery,
         );
-        const performanceFee =
-            parseFloat(systemVariables.systemVariables.performanceFee) / 100;
+        const feeSchedule = await fetchPerformanceFeeSchedule(<T>(
+            document: string,
+            variables: Record<string, unknown>,
+        ) => this._graph.request<T>(document, variables));
+        const epoch = epochNumberOf(epochId);
         const ecosystemFee =
             parseFloat(systemVariables.systemVariables.ecosystemFeeRate) / 100;
 
-        let projectedYearlyPlatformInterest = 0;
+        // Kasu's share (the performance fee) of each tranche's projected
+        // yearly interest, each at its own fee.
+        let projectedYearlyPerformanceFees = 0;
         const subgraphResults: TrancheSubgraphResult =
             await this._graph.request(getAllTranchesQuery, {
                 unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
@@ -254,17 +272,27 @@ export class KSULocking {
                 ? interestUpdates[0].epochInterestRate
                 : trancheConfig.interestRate;
 
-            projectedYearlyPlatformInterest +=
+            const projectedInterest =
                 parseFloat(tranche.balance) *
                 this.calculateApy(parseFloat(interestRate));
+            // Nothing earned, nothing charged: no fee needed.
+            if (projectedInterest === 0) continue;
+
+            const feePercent = resolvePerformanceFee(
+                feeSchedule,
+                tranche.lendingPool.id,
+                tranche.id,
+                epoch,
+            );
+            if (Number.isNaN(feePercent)) return NaN;
+
+            projectedYearlyPerformanceFees +=
+                projectedInterest * (feePercent / 100);
         }
 
         const totalExpectedEcosystemFees =
-            projectedYearlyPlatformInterest * performanceFee * ecosystemFee;
-        return (
-            (totalExpectedEcosystemFees * newUserRKSU) /
-            parseFloat(totalRKSUAfterLock)
-        );
+            projectedYearlyPerformanceFees * ecosystemFee;
+        return (totalExpectedEcosystemFees * newUserRKSU) / totalRKSUAfterLock;
     }
 
     /**

@@ -66,6 +66,21 @@ export interface PoolTranche {
     apy: string;
     minimalDepositThreshold: string;
     maximalDepositThreshold: string;
+    /**
+     * The performance fee charged on this tranche's interest in the epoch
+     * the call was made for (the current epoch), as a PERCENTAGE IN 0..100
+     * (`15` = 15%) — the tranche override, else the pool override, else the
+     * global fee (`resolvePerformanceFee`). Feed it to `netEffectiveApy` as
+     * `feePercent`. `NaN` when it cannot be resolved: render "no rate",
+     * never substitute a fee.
+     */
+    performanceFeePercent: number;
+    /**
+     * The fee for the NEXT epoch, same units. Equals `performanceFeePercent`
+     * when no change is pending; differs when one was scheduled (a change
+     * always starts at the next epoch).
+     */
+    nextEpochPerformanceFeePercent: number;
 }
 
 export interface RiskManagement {
@@ -118,6 +133,21 @@ export interface TrancheData {
             userId: string;
         }[];
     }[];
+    /**
+     * The performance fee charged on this tranche's interest in the epoch
+     * the call was made for (the current epoch), as a PERCENTAGE IN 0..100
+     * (`15` = 15%) — the tranche override, else the pool override, else the
+     * global fee (`resolvePerformanceFee`). Feed it to `netEffectiveApy` as
+     * `feePercent`. `NaN` when it cannot be resolved: render "no rate",
+     * never substitute a fee.
+     */
+    performanceFeePercent: number;
+    /**
+     * The fee for the NEXT epoch, same units. Equals `performanceFeePercent`
+     * when no change is pending; differs when one was scheduled (a change
+     * always starts at the next epoch).
+     */
+    nextEpochPerformanceFeePercent: number;
 }
 
 export interface FinancialReportingDocuments {

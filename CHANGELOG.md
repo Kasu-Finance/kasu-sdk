@@ -3,6 +3,88 @@
 All notable changes to `@kasufinance/kasu-sdk`. Versions follow semantic
 versioning; earlier releases are described in their commit messages.
 
+## 2.20.0
+
+Per-tranche performance fees. Since the kasu-contracts 2026-11 upgrade the
+performance fee (Kasu's share of gross interest) can differ per pool and per
+tranche, and each change starts at a given epoch. The SDK read one global fee
+everywhere; it now resolves the fee of each tranche, so net rates are right
+the moment fees are set.
+
+**Requires the subgraph versions kasu-base v1.0.15, kasu-xdc v1.0.2 and
+kasu-xdc-usdc v1.0.2 (or later) behind the `prod` tags.** On an older schema
+`getPoolOverview`, `kasu.strategies.*`, `getUserRequests`, the portfolio
+summary and the projected locking fees reject: there is deliberately no
+fallback to the old global fee.
+
+### What consumers must change
+
+- Net a tranche's rate with **its own fee**: read
+  `tranche.performanceFeePercent` (percent, 0..100, current epoch) instead of
+  `getPerformanceFee()` / `kasu.strategies.getPerformanceFeePercent()`. A
+  fixed-term option or lock is netted with its parent tranche's fee. `NaN`
+  means unknown: render "no rate".
+- Show a pending change when `nextEpochPerformanceFeePercent` differs from
+  `performanceFeePercent`.
+- `netTrancheApyBounds(tranches)`, `maxNetRateCeiling(pools)`,
+  `pickHighestYieldTranche(pools)`: drop the fee argument. Passing it still
+  compiles, but it is used only for a tranche without its own fee.
+- `weeklyInterest`: set `feePercent` on each `InterestSlice` (the slice's
+  tranche fee) and call `weeklyInterest(slices)`.
+- Hand-built `TrancheData`, `PoolTranche`, `UserRequest` and
+  `UserRequestEvent` objects (test fixtures) need the new fields.
+
+### Added
+
+- **Domain `performance-fee.ts`**: `resolvePerformanceFee(schedule, poolId,
+  trancheId, epoch)` (tranche override → pool override → global checkpoint →
+  base fee, each the entry with the largest `startEpoch <= epoch`; a cleared
+  override falls through; a set 0 is 0%; an unknown base that is needed is
+  `NaN`; addresses compare case-insensitively), `tranchePerformanceFee` (current
+  and next epoch), `pendingPerformanceFeeChange` (`{ current, next }` only
+  when they differ), `feePercentOf`; types `PerformanceFeeSchedule`,
+  `GlobalPerformanceFeeCheckpoint`, `ScopedPerformanceFeeCheckpoint`,
+  `TranchePerformanceFee`, `PendingPerformanceFeeChange`.
+- `DataService.getPerformanceFeeSchedule()` — the base fee and every
+  checkpoint, read at top level by scope and paged until complete — and
+  `DataService.getTranchePerformanceFee(poolId, trancheId, epoch)`.
+- `kasu.strategies.getTranchePerformanceFee(poolId, trancheId)` →
+  `{ epoch, currentPercent, nextPercent }` and
+  `kasu.strategies.getPerformanceFeeSchedule()`.
+- `performanceFeePercent` and `nextEpochPerformanceFeePercent` on
+  `TrancheData` (so on every `getPoolOverview` tranche and every portfolio
+  position tranche), `PoolTranche`, `StrategyTranche` and `UserRequest`;
+  `performanceFeePercent` on `UserRequestEvent`. One schedule read per call.
+- `BestTranche.netApy`; optional `InterestSlice.feePercent`.
+
+### Changed
+
+- `netTrancheApyBounds`, `maxNetRateCeiling` and `pickHighestYieldTranche` net
+  each tranche with its own fee BEFORE comparing — with 20 / 17 / 15 % the
+  gross and the net order can differ — and fail closed (`null`) when a tranche
+  that counts has no usable fee. `pickHighestYieldTranche` now ranks by the
+  net rate.
+- `Portfolio.calculateWeeklyProtocolFees` and
+  `Locking.calculateUserLockProjectedProtocolFeeRewards` charge each tranche's
+  interest at its own fee for the current epoch. `calculateWeeklyProtocolFees`
+  now requires `performanceFeeSchedule` and `epochId` in its input (it no
+  longer reads `systemVariables.performanceFee`); it is `NaN` when an earning
+  tranche's fee is unknown.
+
+### Fixed
+
+- `calculateUserLockProjectedProtocolFeeRewards` added the new lock's rKSU to
+  the subgraph's total as a STRING (`"900" + 100` → `"900100"`); it now adds
+  numbers.
+
+### Deprecated
+
+- `DataService.getPerformanceFee()` and
+  `StrategiesFacade.getPerformanceFeePercent()`: the latest GLOBAL fee set,
+  which can still be pending and ignores pool and tranche overrides.
+- The single `feePercent` argument of `netTrancheApyBounds`,
+  `maxNetRateCeiling` and `weeklyInterest`.
+
 ## 2.19.0
 
 The kasu-contracts 2026-11 upgrade (live on Base, XDC AUDD and XDC USDC).

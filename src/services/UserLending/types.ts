@@ -57,7 +57,16 @@ export interface UserRequest {
     canCancel: boolean;
     events: UserRequestEvent[];
     nftId: string;
+    /** The request tranche's GROSS base APY (0..1 fraction). */
     apy: string;
+    /**
+     * The performance fee of the request's tranche (`trancheId`) in the epoch
+     * the call was made for, percent 0..100 — the fee to net `apy` and
+     * `fixedTermConfig.apy` with (`netEffectiveApy`). `NaN` = unknown.
+     */
+    performanceFeePercent: number;
+    /** That tranche's fee for the next epoch, same units. */
+    nextEpochPerformanceFeePercent: number;
     fixedTermConfig:
         | {
               configId: string;
@@ -87,7 +96,13 @@ export interface UserRequestEvent {
     transactionHash: string;
     trancheName: string;
     trancheId: string;
+    /** The event tranche's GROSS base APY (0..1 fraction). */
     apy: string;
+    /**
+     * The performance fee of the event's tranche (`trancheId`) in the epoch
+     * the call was made for, percent 0..100. `NaN` = unknown.
+     */
+    performanceFeePercent: number;
     epochId: string;
 }
 export interface UserTrancheBalance {

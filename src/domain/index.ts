@@ -34,6 +34,20 @@ export {
 } from './rates';
 
 export {
+    feePercentOf,
+    pendingPerformanceFeeChange,
+    resolvePerformanceFee,
+    tranchePerformanceFee,
+} from './performance-fee';
+export type {
+    GlobalPerformanceFeeCheckpoint,
+    PendingPerformanceFeeChange,
+    PerformanceFeeSchedule,
+    ScopedPerformanceFeeCheckpoint,
+    TranchePerformanceFee,
+} from './performance-fee';
+
+export {
     AU_ALPHA3,
     AU_MIN_CUMULATIVE_BY_STABLE,
     auMinimumRemaining,

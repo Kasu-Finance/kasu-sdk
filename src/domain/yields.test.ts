@@ -1312,3 +1312,69 @@ describe('projectedAnnualEarnings', () => {
         );
     });
 });
+
+describe('weeklyInterest — each slice with its own fee (2.20.0)', () => {
+    const slices: InterestSlice[] = [
+        { balance: 1000, epochRate: 0.003, feePercent: 20 },
+        { balance: 2000, epochRate: 0.0025, feePercent: 17 },
+        { balance: 4000, epochRate: 0.002, feePercent: 15 },
+        { balance: 500, epochRate: 0.0015, feePercent: 10 },
+    ];
+
+    it('nets every slice with its own fee', () => {
+        const expected =
+            1000 * 0.003 * 0.8 +
+            2000 * 0.0025 * 0.83 +
+            4000 * 0.002 * 0.85 +
+            500 * 0.0015 * 0.9;
+        expect(weeklyInterest(slices)).toBeCloseTo(expected, 12);
+        // One global 10% gives a different (higher) figure.
+        const gross = 1000 * 0.003 + 2000 * 0.0025 + 4000 * 0.002 + 500 * 0.0015;
+        const oneFee = weeklyInterest(
+            slices.map(({ balance, epochRate }) => ({ balance, epochRate })),
+            10,
+        );
+        expect(oneFee).toBeCloseTo(gross * 0.9, 12);
+        expect(oneFee).not.toBeCloseTo(expected, 6);
+    });
+
+    it("a slice's own fee wins over the scalar, which serves fee-less slices only", () => {
+        expect(
+            weeklyInterest(
+                [
+                    { balance: 1000, epochRate: 0.003, feePercent: 20 },
+                    { balance: 1000, epochRate: 0.003 },
+                ],
+                10,
+            ),
+        ).toBeCloseTo(1000 * 0.003 * 0.8 + 1000 * 0.003 * 0.9, 12);
+        // A null scalar does not void slices that carry their own fee.
+        expect(weeklyInterest(slices, null)).toBeCloseTo(
+            weeklyInterest(slices)!,
+            12,
+        );
+    });
+
+    it('fails closed when an earning slice has no fee and no scalar is given', () => {
+        expect(
+            weeklyInterest([
+                { balance: 1000, epochRate: 0.003, feePercent: 20 },
+                { balance: 1000, epochRate: 0.003 },
+            ]),
+        ).toBeNull();
+        expect(
+            weeklyInterest([{ balance: 1000, epochRate: 0.003, feePercent: NaN }]),
+        ).toBeNull();
+        expect(
+            weeklyInterest([{ balance: 1000, epochRate: 0.003, feePercent: 120 }]),
+        ).toBeNull();
+        // An empty slice needs no fee; nothing lent is a real 0.
+        expect(weeklyInterest([{ balance: 0, epochRate: 0.003 }])).toBe(0);
+        expect(weeklyInterest([])).toBe(0);
+    });
+
+    it('feeds the daily figure unchanged', () => {
+        const weekly = weeklyInterest(slices);
+        expect(dailyInterest(weekly)).toBe((weekly!) / 7);
+    });
+});

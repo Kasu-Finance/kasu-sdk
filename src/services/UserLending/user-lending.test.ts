@@ -3,6 +3,7 @@ import { providers } from 'ethers';
 import { deriveRequestState } from '../../domain/requests';
 import { CHAIN_CONFIGS } from '../../facade/chain-configs';
 import { SdkConfig } from '../../sdk-config';
+import { performanceFeeScheduleQuery } from '../DataService/performance-fees';
 
 import {
     currentEpochFtdAmountQuery,
@@ -220,8 +221,10 @@ function harness(answer: (document: string) => unknown): {
     const internals = lending as unknown as {
         _graph: unknown;
         _clearingCoordinatorAbi: unknown;
+        _dataService: { _graph: unknown };
     };
     internals._graph = { request };
+    internals._dataService._graph = { request };
     internals._clearingCoordinatorAbi = {
         isLendingPoolClearingPending: (): Promise<boolean> =>
             Promise.resolve(false),
@@ -233,12 +236,44 @@ async function userRequests(
     ...requests: SubgraphRequest[]
 ): Promise<UserRequest[]> {
     const { lending } = harness((document) => {
+        if (document === performanceFeeScheduleQuery) return FEE_SCHEDULE;
         if (document !== userRequestsQuery) throw new Error('unexpected query');
         // The SDK must not depend on the fixture surviving the call.
         return structuredClone({ userRequests: requests });
     });
     return await lending.getUserRequests(USER, '10');
 }
+
+/**
+ * Base 10%; the Junior tranche's override of 20% is scheduled for epoch 11,
+ * one after the current epoch (10) the requests are read in.
+ */
+const FEE_SCHEDULE = {
+    systemVariables: {
+        basePerformanceFee: '10',
+        basePerformanceFeeKnown: true,
+    },
+    global: [],
+    pool: [],
+    tranche: [
+        {
+            id: `TRANCHE-${TRANCHE_JUNIOR}-11`,
+            address: TRANCHE_JUNIOR,
+            fee: '20',
+            isFeeSet: true,
+            startEpoch: '11',
+        },
+    ],
+};
+
+describe('UserLending.getUserRequests — the tranche performance fee', () => {
+    it("carries the request tranche's fee now and next epoch, on the request and its events", async () => {
+        const [deposit] = await userRequests(FIXED_TERM_DEPOSIT);
+        expect(deposit.performanceFeePercent).toBe(10);
+        expect(deposit.nextEpochPerformanceFeePercent).toBe(20);
+        expect(deposit.events.map((e) => e.performanceFeePercent)).toEqual([10]);
+    });
+});
 
 describe('UserLending.getUserRequests — request amounts in assets', () => {
     it('passes a deposit with a top-up through unchanged (no share price)', async () => {

@@ -377,6 +377,17 @@ function harness(
                 }
                 return Promise.resolve(out);
             }
+            if (document.includes('getPerformanceFeeSchedule')) {
+                return Promise.resolve({
+                    systemVariables: {
+                        basePerformanceFee: '10',
+                        basePerformanceFeeKnown: true,
+                    },
+                    global: [],
+                    pool: [],
+                    tranche: [],
+                });
+            }
             if (document.includes('getAllPoolOverview')) {
                 return Promise.resolve({
                     lendingPools: state.pools.map((p) => ({

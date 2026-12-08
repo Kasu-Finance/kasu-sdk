@@ -27,12 +27,17 @@ import {
     IUserManagerAbi,
     IUserManagerAbi__factory,
 } from '../../contracts';
+import {
+    resolvePerformanceFee,
+    tranchePerformanceFee,
+} from '../../domain/performance-fee';
 import { SdkConfig } from '../../sdk-config';
 import { DataService } from '../DataService/data-service';
 import {
     createDirectusClient,
     KasuDirectusClient,
 } from '../DataService/directus-client';
+import { epochNumberOf } from '../shared';
 
 import { mapUserRequestEventType } from './helper';
 import {
@@ -426,7 +431,8 @@ export class UserLending {
             ['Junior', 'Mezzanine', 'Senior'],
         ];
 
-        const [subgraphResult, directusResult] = await Promise.all([
+        const currentEpoch = epochNumberOf(epochId);
+        const [subgraphResult, directusResult, feeSchedule] = await Promise.all([
             this._graph.request<UserRequestsSubgraph>(userRequestsQuery, {
                 userAddress: userAddress.toLowerCase(),
                 unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
@@ -442,6 +448,8 @@ export class UserLending {
                       }),
                   )
                 : [],
+            // One schedule read per call, for every request's tranche fee.
+            this._dataService.getPerformanceFeeSchedule(),
         ]);
 
         const retn: UserRequest[] = [];
@@ -544,6 +552,12 @@ export class UserLending {
                     trancheName: eventTrancheName,
                     trancheId: event.tranche.id,
                     apy: baseApy.toString(),
+                    performanceFeePercent: resolvePerformanceFee(
+                        feeSchedule,
+                        userRequest.lendingPool.id,
+                        event.tranche.id,
+                        currentEpoch,
+                    ),
                     epochId: event.epochId,
                 });
             }
@@ -588,6 +602,13 @@ export class UserLending {
             const poolName =
                 directusPool?.poolName ?? userRequest.lendingPool.name;
 
+            const fee = tranchePerformanceFee(
+                feeSchedule,
+                userRequest.lendingPool.id,
+                userRequest.tranche.id,
+                currentEpoch,
+            );
+
             const userRequestBase: UserRequest = {
                 id: userRequest.id,
                 userId: userRequest.user.id,
@@ -617,6 +638,8 @@ export class UserLending {
                 events: events,
                 fixedTermConfig,
                 apy: baseApy.toString(),
+                performanceFeePercent: fee.currentPercent,
+                nextEpochPerformanceFeePercent: fee.nextPercent,
             };
 
             retn.push(userRequestBase);

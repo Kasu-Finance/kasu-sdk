@@ -46,6 +46,15 @@ export interface InterestSlice {
      * distinguishable.
      */
     epochRate: number;
+    /**
+     * The performance fee of the tranche this slice is in, percent 0..100
+     * (`tranche.performanceFeePercent` — a fixed-term lock's slice takes its
+     * tranche's fee). When set it WINS over `weeklyInterest`'s `feePercent`
+     * argument, so a portfolio across tranches charged 20 / 17 / 15 / 10 %
+     * nets each slice with its own fee. Optional only for compatibility:
+     * set it on every slice.
+     */
+    feePercent?: number;
 }
 
 /**
@@ -95,38 +104,58 @@ function isUsableFeePercent(feePercent: number | null): feePercent is number {
 }
 
 /**
- * Interest the slices accrue over ONE epoch, net of the fee.
+ * Interest the slices accrue over ONE epoch, net of each slice's fee.
  *
  * ```
- * weekly = Σ(slice.balance × slice.epochRate) × (1 − feePercent / 100)
+ * weekly = Σ slice.balance × slice.epochRate × (1 − fee(slice) / 100)
+ * fee(slice) = slice.feePercent ?? feePercent
  * ```
+ *
+ * Each slice is netted with ITS OWN tranche's fee when it carries one
+ * (`InterestSlice.feePercent`); the `feePercent` argument is the legacy
+ * single fee, used only for a slice that carries none. Call
+ * `weeklyInterest(slices)` with every slice's fee set.
  *
  * **The rate is the raw per-epoch one, never the APY.** An APY is that rate
  * already compounded over `EPOCHS_IN_YEAR`; dividing it by 365 charges a day
  * of compounded annual growth to a single day and overstates it.
  *
  * FAILS CLOSED, returning `null` rather than a wrong number:
- * - a `null`, non-finite or out-of-domain fee — a fee-less projection dressed
+ * - a slice with a POSITIVE balance whose fee (its own, else the argument)
+ *   is missing, non-finite or out of domain — a fee-less projection dressed
  *   up as the lender's net earnings is the failure this guards;
+ * - a `feePercent` argument that is passed but unusable while no slice
+ *   carries its own fee (unchanged from the single-fee form);
  * - any slice with a POSITIVE balance and a non-finite rate — skipping it
  *   would return a silently partial total, quietly missing that slice.
  *
  * Non-finite and non-positive BALANCES are skipped: a slice with nothing in it
  * earns nothing whatever its rate, so it cannot hide earnings. A portfolio
  * with nothing lent is therefore a legitimate `0`, never `null`.
+ *
+ * @param feePercent DEPRECATED, optional: a single fee 0..100 for slices
+ *   without their own `feePercent`.
  */
 export function weeklyInterest(
     slices: readonly InterestSlice[],
-    feePercent: number | null,
+    feePercent?: number | null,
 ): number | null {
-    if (!isUsableFeePercent(feePercent)) return null;
-    let gross = 0;
+    if (
+        feePercent !== undefined &&
+        !isUsableFeePercent(feePercent) &&
+        slices.every((slice) => slice.feePercent === undefined)
+    ) {
+        return null;
+    }
+    let net = 0;
     for (const slice of slices) {
         if (!Number.isFinite(slice.balance) || slice.balance <= 0) continue;
         if (!Number.isFinite(slice.epochRate)) return null;
-        gross += slice.balance * slice.epochRate;
+        const fee = slice.feePercent ?? feePercent ?? null;
+        if (!isUsableFeePercent(fee)) return null;
+        net += slice.balance * slice.epochRate * (1 - fee / 100);
     }
-    return gross * (1 - feePercent / 100);
+    return net;
 }
 
 /**

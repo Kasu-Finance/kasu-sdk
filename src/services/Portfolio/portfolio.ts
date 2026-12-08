@@ -16,6 +16,10 @@ import {
     IUserLoyaltyRewardsAbi__factory,
 } from '../../contracts';
 import {
+    PerformanceFeeSchedule,
+    resolvePerformanceFee,
+} from '../../domain/performance-fee';
+import {
     EpochTrancheYield,
     YieldHistoryEntry,
 } from '../../domain/yield-history';
@@ -40,7 +44,7 @@ import {
     LockingSummarySubgraphResult,
     SystemVariables,
 } from '../Locking/types';
-import { isBlockUnavailableError } from '../shared';
+import { epochNumberOf, isBlockUnavailableError } from '../shared';
 import { UserLending } from '../UserLending/user-lending';
 
 import { lendingPortfolioQuery } from './queries';
@@ -271,6 +275,15 @@ export class Portfolio {
     /**
      * Calculate the user's weekly protocol fee share (in stable asset units) given tranche
      * balances/configs, system variables and locking summary. All inputs are expected to be pre-fetched.
+     *
+     * Each tranche's interest is charged with THAT tranche's performance fee
+     * in `epochId` (tranche override, else pool override, else global),
+     * resolved from `performanceFeeSchedule`
+     * (`DataService.getPerformanceFeeSchedule()`). `systemVariables` supplies
+     * only `ecosystemFeeRate`; its global `performanceFee` is no longer read.
+     * `NaN` when a tranche that earns interest has an unknown fee.
+     *
+     * @since 2.20.0 `performanceFeeSchedule` and `epochId` are required.
      */
     public calculateWeeklyProtocolFees(params: {
         trancheBalances: TrancheSubgraphResult;
@@ -278,6 +291,10 @@ export class Portfolio {
         systemVariables: SystemVariables;
         lockingSummary: LockingSummarySubgraphResult;
         userRksuAmount: string;
+        /** The deployment's fee schedule. */
+        performanceFeeSchedule: PerformanceFeeSchedule;
+        /** The epoch the fees are charged in — the current epoch. */
+        epochId: string | number;
     }): number {
         const {
             trancheBalances,
@@ -285,22 +302,22 @@ export class Portfolio {
             systemVariables,
             lockingSummary,
             userRksuAmount,
+            performanceFeeSchedule,
+            epochId,
         } = params;
+        const epoch = epochNumberOf(epochId);
 
         const totalRKsuAmount = parseFloat(
             lockingSummary.lockingSummaries[0]?.totalRKsuAmount ?? '0',
         );
         const userRKsuAmount = parseFloat(userRksuAmount || '0');
 
-        const performanceFee =
-            parseFloat(systemVariables.systemVariables.performanceFee) / 100;
         const ecosystemFeeRate =
             parseFloat(systemVariables.systemVariables.ecosystemFeeRate) / 100;
 
         if (
             totalRKsuAmount <= 0 ||
             userRKsuAmount <= 0 ||
-            performanceFee <= 0 ||
             ecosystemFeeRate <= 0
         ) {
             return 0;
@@ -323,11 +340,21 @@ export class Portfolio {
                 ? interestUpdates[0].epochInterestRate
                 : trancheConfig.interestRate;
 
+            const grossInterest =
+                parseFloat(tranche.balance) * parseFloat(interestRate);
+            // Nothing earned, nothing charged: no fee needed.
+            if (grossInterest === 0) continue;
+
+            const feePercent = resolvePerformanceFee(
+                performanceFeeSchedule,
+                tranche.lendingPool.id,
+                tranche.id,
+                epoch,
+            );
+            if (Number.isNaN(feePercent)) return NaN;
+
             totalWeeklyEcosystemFees +=
-                parseFloat(tranche.balance) *
-                parseFloat(interestRate) *
-                performanceFee *
-                ecosystemFeeRate;
+                grossInterest * (feePercent / 100) * ecosystemFeeRate;
         }
 
         return (totalWeeklyEcosystemFees * userRKsuAmount) / totalRKsuAmount;
@@ -436,6 +463,7 @@ export class Portfolio {
             trancheConfigurations,
             userDepositAmounts,
             ksuEpochPrice,
+            performanceFeeSchedule,
         ] = await Promise.all([
             this._lockingService.getUserBonusData(userAddress),
             this._lockingService.getUserEarnedrKsu(userAddress),
@@ -457,6 +485,7 @@ export class Portfolio {
                 userAddress,
             ),
             this._lockingService.getKasuEpochTokenPrice(),
+            this._dataService.getPerformanceFeeSchedule(),
         ]);
         const {
             totalInvestments,
@@ -471,6 +500,8 @@ export class Portfolio {
             systemVariables,
             lockingSummary,
             userRksuAmount,
+            performanceFeeSchedule,
+            epochId,
         });
 
         const weeklyKsuBonusRewards = await this.calculateWeeklyKsuBonusRewards(

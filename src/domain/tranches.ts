@@ -1,5 +1,6 @@
 import { PoolOverview, TrancheData } from '../services/DataService/types';
 
+import { feePercentOf } from './performance-fee';
 import { netEffectiveApy } from './rates';
 
 /**
@@ -151,27 +152,47 @@ export function trancheApyBounds(tranches: TrancheData[]): ApyBounds | null {
 }
 
 /**
- * The same range as NET Effective Interest Rates — each bound through
- * `netEffectiveApy`.
+ * The same range as NET Effective Interest Rates, each tranche netted with
+ * ITS OWN performance fee (`tranche.performanceFeePercent`): the min over
+ * every tranche's net `minApy`, the max over every tranche's net `maxApy`.
+ * With different fees per tranche the gross order and the net order can
+ * differ, so the bounds are taken AFTER netting, never before.
  *
- * FAIL CLOSED: `null` when either bound comes back non-finite or ≤ 0, so an
- * out-of-domain fee or a rate-less pool can never be rendered as a confident
- * figure. A caller that does not yet know the fee must not substitute `0` —
- * a fee-less rate overstates the figure by up to 3.4pp with nothing on screen
- * saying so; it should skip the call and render its unavailable state.
+ * FAIL CLOSED: `null` when either bound is non-finite or ≤ 0, and when a
+ * tranche that contributes a rate has no usable fee — an unknown fee is never
+ * replaced by a guess. A caller that does not yet know the fee must not
+ * substitute `0` — a fee-less rate overstates the figure by up to 3.4pp with
+ * nothing on screen saying so; it should render its unavailable state.
  *
- * @param feePercent the chain's performance fee, 0..100 — never a fraction.
- *   See `netEffectiveApy` for why the units matter.
+ * @param feePercent DEPRECATED, optional. A single fee, 0..100 — never a
+ *   fraction — used ONLY for a tranche that carries no
+ *   `performanceFeePercent` of its own (a hand-built one). Every tranche from
+ *   `getPoolOverview` carries its own, which wins; call
+ *   `netTrancheApyBounds(tranches)`.
  */
 export function netTrancheApyBounds(
     tranches: TrancheData[],
-    feePercent: number,
+    feePercent?: number,
 ): ApyBounds | null {
-    const gross = trancheApyBounds(tranches);
-    if (!gross) return null;
-    const min = netEffectiveApy(gross.min, feePercent);
-    const max = netEffectiveApy(gross.max, feePercent);
-    if (!Number.isFinite(min) || min <= 0) return null;
-    if (!Number.isFinite(max) || max <= 0) return null;
-    return { min, max };
+    if (tranches.length === 0) return null;
+    let lo = Number.POSITIVE_INFINITY;
+    let hi = Number.NEGATIVE_INFINITY;
+    for (const t of tranches) {
+        const fee = feePercentOf(t, feePercent);
+        const grossMin = parseFloat(t.minApy);
+        const grossMax = parseFloat(t.maxApy);
+        if (Number.isFinite(grossMin) && grossMin > 0) {
+            const min = netEffectiveApy(grossMin, fee);
+            if (!Number.isFinite(min)) return null;
+            lo = Math.min(lo, min);
+        }
+        if (Number.isFinite(grossMax) && grossMax > 0) {
+            const max = netEffectiveApy(grossMax, fee);
+            if (!Number.isFinite(max)) return null;
+            hi = Math.max(hi, max);
+        }
+    }
+    if (!Number.isFinite(lo) || lo <= 0) return null;
+    if (!Number.isFinite(hi) || hi <= 0) return null;
+    return { min: lo, max: hi };
 }

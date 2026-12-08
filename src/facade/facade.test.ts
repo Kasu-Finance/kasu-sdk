@@ -1278,6 +1278,8 @@ function makeUserRequest(overrides: Partial<UserRequest> = {}): UserRequest {
         events: [],
         nftId: '',
         apy: '0',
+        performanceFeePercent: 10,
+        nextEpochPerformanceFeePercent: 10,
         fixedTermConfig: undefined,
         ...overrides,
     };

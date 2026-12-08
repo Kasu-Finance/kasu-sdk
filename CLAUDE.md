@@ -77,6 +77,7 @@ src/
 │   └── *.ts             # Contract type definitions
 ├── domain/              # Pure shared rules — numbers and codes, never copy
 │   ├── rates.ts         # EPOCHS_IN_YEAR, epoch↔APY, netEffectiveApy
+│   ├── performance-fee.ts # Per-pool / per-tranche fee for an epoch, pending change
 │   ├── tranches.ts      # Capacity, seniority, pool status, APY bounds
 │   ├── deposit-bounds.ts# Min/max deposit, cent snapping
 │   ├── pools.ts         # Visible-pool selection, best tranche, rate ceiling
@@ -353,6 +354,7 @@ they were duplicated across the applications, and the copies drifted.
 | Module                    | What it owns                                                                      |
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `rates.ts`                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`           |
+| `performance-fee.ts`      | `resolvePerformanceFee` (tranche override → pool override → global checkpoint → base; largest `startEpoch <= E`; a cleared override falls through; a set 0 is 0%; unknown base → `NaN`), `tranchePerformanceFee` (current + next), `pendingPerformanceFeeChange` (only when the two differ), `feePercentOf` (the tranche's own fee wins over a legacy scalar) |
 | `tranches.ts`             | Capacity gate, seniority ranking, default pick, pool status, gross/net APY bounds |
 | `deposit-bounds.ts`       | Min/max deposit, the Min/Max shortcut values, cent snapping                       |
 | `pools.ts`                | Visible-pool selection and sort, best tranche, max net rate ceiling               |
@@ -588,19 +590,54 @@ resolve has its own message, which the backend rebuilds and verifies.
 
 ### The `feePercent` units rule
 
-`DataService.getPerformanceFee()` and
-`StrategiesFacade.getPerformanceFeePercent()` return a **percentage in 0..100**
-— `10` means ten percent. It is NOT a `0.10` fraction. Feed it to
-`netEffectiveApy` as-is. Treating it as a fraction computes `r · (1 − 10)` and
-yields a nonsense negative rate that still renders as a plausible-looking
-percentage, which is why every such parameter is named `feePercent` and why
-values outside 0..100 return `NaN`.
+Every fee in the SDK is a **percentage in 0..100** — `10` means ten percent.
+It is NOT a `0.10` fraction. Feed it to `netEffectiveApy` as-is. Treating it
+as a fraction computes `r · (1 − 10)` and yields a nonsense negative rate that
+still renders as a plausible-looking percentage, which is why every such
+parameter is named `feePercent` and why values outside 0..100 return `NaN`.
 
 Rate helpers FAIL CLOSED: `netEffectiveApy` returns `NaN`, and
 `netTrancheApyBounds` / `maxNetRateCeiling` return `null`, rather than a wrong
 number. A caller that has not loaded the fee must render its "no rate" state —
 never substitute `0`, which overstates what a lender earns with nothing on
 screen saying so.
+
+### The fee is per tranche (2.20.0)
+
+Since the 2026-11 contract upgrade the fee can differ per pool and per
+tranche, and each change starts at an epoch (`current + 1` when set). The
+subgraph (kasu-base v1.0.15, kasu-xdc v1.0.2, kasu-xdc-usdc v1.0.2) indexes
+the checkpoints; its README section "Performance fees per tranche" is the
+contract this follows.
+
+- `DataService.getPerformanceFeeSchedule()` (`services/DataService/performance-fees.ts`)
+  reads `systemVariables.basePerformanceFee(Known)` and every checkpoint at TOP
+  LEVEL by `scope` (never through the derived lists, which miss checkpoints
+  whose address was not indexed when written), paging by id until a short
+  page. A failed read REJECTS — there is no fallback to the old global
+  `performanceFee`.
+- `domain/performance-fee.ts` resolves a fee: tranche override → pool override
+  → global → base, each the entry with the largest `startEpoch <= E`; a cleared
+  override (`isFeeSet = false`) falls through; a set 0 is a real 0%; an
+  unknown base that is needed is `NaN`. A change is pending only when the fee
+  for `current + 1` differs from the fee for `current`.
+- Every tranche the SDK hands out carries `performanceFeePercent` (the epoch
+  the call was made for) and `nextEpochPerformanceFeePercent`: `TrancheData`
+  (`getPoolOverview`, and so `PortfolioTranche` and `StrategyTranche`),
+  `PoolTranche`, `UserRequest` (+ `performanceFeePercent` on each event). A
+  fixed-term config or lock is netted with its PARENT tranche's fee. Each call
+  reads the schedule once, never per tranche.
+- `netTrancheApyBounds`, `maxNetRateCeiling`, `pickHighestYieldTranche` net
+  each tranche with its own fee BEFORE comparing (with 20/17/15 the gross and
+  the net order differ); `weeklyInterest` nets each `InterestSlice` with its
+  own `feePercent`. Their single-fee argument is deprecated and used only for
+  a tranche or slice that carries none — it never overrides one that does.
+- `Portfolio.calculateWeeklyProtocolFees` and
+  `Locking.calculateUserLockProjectedProtocolFeeRewards` charge each tranche's
+  interest at that tranche's fee in the current epoch.
+- `DataService.getPerformanceFee()` / `StrategiesFacade.getPerformanceFeePercent()`
+  are DEPRECATED: the subgraph's `SystemVariables.performanceFee` is the latest
+  global fee SET — it can be pending and it ignores overrides.
 
 ### The tranche rename is display-only
 

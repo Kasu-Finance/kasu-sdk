@@ -10,12 +10,17 @@ import {
     KasuPoolExternalTVLAbi,
     KasuPoolExternalTVLAbi__factory,
 } from '../../contracts';
+import {
+    PerformanceFeeSchedule,
+    resolvePerformanceFee,
+    tranchePerformanceFee,
+} from '../../domain/performance-fee';
 import { poolTvl, PoolTvlHistoryEntry } from '../../domain/pool-tvl';
 import { epochRateToApy } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
 import { getSystemVariablesQuery } from '../Locking/queries';
 import { SystemVariables } from '../Locking/types';
-import { filterArray, isEmptyHistoryError } from '../shared';
+import { epochNumberOf, filterArray, isEmptyHistoryError } from '../shared';
 
 import {
     createDirectusClient,
@@ -32,6 +37,7 @@ import {
     PoolRepaymentItemsDirectus,
     RiskManagementGroupDirectus,
 } from './directus-types';
+import { fetchPerformanceFeeSchedule } from './performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
     getAllTranchesQuery,
@@ -591,11 +597,18 @@ export class DataService {
             ['Junior', 'Mezzanine', 'Senior'],
         ];
 
-        const poolOverviewResults: LendingPoolSubgraphReturn =
-            await this._graph.request(getPoolOverviewQuery(id_in), {
-                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
-                epochId,
-            });
+        const currentEpoch = epochNumberOf(epochId);
+        // One schedule read per call, shared by every tranche.
+        const [poolOverviewResults, feeSchedule] = await Promise.all([
+            this._graph.request<LendingPoolSubgraphReturn>(
+                getPoolOverviewQuery(id_in),
+                {
+                    unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
+                    epochId,
+                },
+            ),
+            this.getPerformanceFeeSchedule(),
+        ]);
 
         if (!this._directusPoolOverview) {
             if (this._kasuConfig.directusUrl) {
@@ -723,6 +736,13 @@ export class DataService {
                           ) / fixedTermConfig.length
                         : baseApy;
 
+                    const fee = tranchePerformanceFee(
+                        feeSchedule,
+                        lendingPoolSubgraph.id,
+                        tranche.id,
+                        currentEpoch,
+                    );
+
                     return {
                         id: tranche.id,
                         balance: tranche.balance,
@@ -745,6 +765,8 @@ export class DataService {
                             lendingPoolSubgraph.tranches.length - 1
                         ][parseInt(tranche.orderId)],
                         fixedTermConfig,
+                        performanceFeePercent: fee.currentPercent,
+                        nextEpochPerformanceFeePercent: fee.nextPercent,
                     };
                 })
                 .filter((tranche) => tranche !== null);
@@ -853,12 +875,64 @@ export class DataService {
         return retn;
     }
 
+    /**
+     * The subgraph's `SystemVariables.performanceFee`, percent (0..100).
+     *
+     * @deprecated This is the latest GLOBAL fee SET, not the fee charged.
+     * Since the 2026-11 contract upgrade a change is set one epoch before it
+     * applies, so this can be a fee that is still PENDING, and it ignores
+     * every pool and tranche override. Read each tranche's own
+     * `performanceFeePercent` (and `nextEpochPerformanceFeePercent`) from
+     * `getPoolOverview`, or `getTranchePerformanceFee` /
+     * `getPerformanceFeeSchedule`.
+     */
     async getPerformanceFee(): Promise<number> {
         const systemVariables: SystemVariables = await this._graph.request(
             getSystemVariablesQuery,
         );
 
         return parseFloat(systemVariables.systemVariables.performanceFee);
+    }
+
+    /**
+     * The deployment's whole performance-fee schedule: the base fee and every
+     * global, pool and tranche checkpoint (all pages). Resolve a tranche's
+     * fee from it with `resolvePerformanceFee` / `tranchePerformanceFee`.
+     *
+     * Needs the 2026-11 subgraph schema (kasu-base v1.0.15, kasu-xdc v1.0.2,
+     * kasu-xdc-usdc v1.0.2 or later). REJECTS when the read fails — there is
+     * deliberately no fallback to the old global `performanceFee`.
+     */
+    async getPerformanceFeeSchedule(): Promise<PerformanceFeeSchedule> {
+        return await fetchPerformanceFeeSchedule(<T>(
+            document: string,
+            variables: Record<string, unknown>,
+        ) => this._graph.request<T>(document, variables));
+    }
+
+    /**
+     * The performance fee charged on one tranche's interest in `epoch`,
+     * percent (0..100): tranche override, else pool override, else global.
+     * `NaN` when it cannot be resolved. Pass the current epoch for the fee
+     * charged now and the current epoch + 1 for the next one. Rejects when
+     * the schedule read fails.
+     *
+     * @param poolId the lending pool address (any case).
+     * @param trancheId the tranche address (any case).
+     * @param epoch the epoch number.
+     */
+    async getTranchePerformanceFee(
+        poolId: string,
+        trancheId: string,
+        epoch: number | string,
+    ): Promise<number> {
+        const schedule = await this.getPerformanceFeeSchedule();
+        return resolvePerformanceFee(
+            schedule,
+            poolId,
+            trancheId,
+            epochNumberOf(epoch),
+        );
     }
 
     async getRiskManagement(id_in?: string[]): Promise<RiskManagement[]> {
@@ -1015,6 +1089,8 @@ export class DataService {
                 unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
                 epochId,
             });
+        const feeSchedule = await this.getPerformanceFeeSchedule();
+        const currentEpoch = epochNumberOf(epochId);
         const retn: PoolTranche[] = [];
         for (const trancheSubgraph of subgraphResults.lendingPoolTranches) {
             const configuration =
@@ -1036,12 +1112,20 @@ export class DataService {
                 ? interestUpdates[0].epochInterestRate
                 : configuration.interestRate;
 
+            const fee = tranchePerformanceFee(
+                feeSchedule,
+                trancheSubgraph.lendingPool.id,
+                trancheSubgraph.id,
+                currentEpoch,
+            );
             const tranche: PoolTranche = {
                 id: trancheSubgraph.id,
                 poolIdFK: trancheSubgraph.lendingPool.id.toLowerCase(),
                 apy: this.calculateApyForTranche(interestRate).toString(),
                 minimalDepositThreshold: configuration.minDepositAmount,
                 maximalDepositThreshold: configuration.maxDepositAmount,
+                performanceFeePercent: fee.currentPercent,
+                nextEpochPerformanceFeePercent: fee.nextPercent,
             };
             retn.push(tranche);
         }
@@ -1432,3 +1516,4 @@ export class DataService {
         return bonusInterestEarned;
     }
 }
+
