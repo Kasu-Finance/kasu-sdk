@@ -3,6 +3,221 @@
 All notable changes to `@kasufinance/kasu-sdk`. Versions follow semantic
 versioning; earlier releases are described in their commit messages.
 
+## 2.20.0
+
+**Two source-level breaks, despite the minor version.**
+1. `performanceFeePercent` and `nextEpochPerformanceFeePercent` are REQUIRED
+   fields on the output types `TrancheData`, `PoolTranche` and `UserRequest`
+   (and `performanceFeePercent` on `UserRequestEvent`): hand-built objects of
+   those types — test fixtures — no longer compile until they add them.
+2. `Portfolio.calculateWeeklyProtocolFees` needs two more inputs,
+   `performanceFeeSchedule` (from `DataService.getCurrentPerformanceFeeSchedule`)
+   and `epochId`.
+
+Per-tranche performance fees. Since the kasu-contracts 2026-11 upgrade the
+performance fee (Kasu's share of gross interest) can differ per pool and per
+tranche, and each change starts at a given epoch (always `current + 1`). The
+SDK read one global fee everywhere; it now resolves the fee of each tranche,
+so net rates are right the moment fees are set.
+
+**Requires the subgraph versions kasu-base v1.0.15, kasu-xdc v1.0.2 and
+kasu-xdc-usdc v1.0.2 (or later) behind the `prod` tags.** On an older schema
+every fee field is `NaN` (see "When the schedule is unreadable or stale").
+
+### Which fee a figure uses
+
+- **Held now → `performanceFeePercent`** (current epoch): interest on a
+  balance already lent — `weeklyInterest` slices, the weekly protocol fees,
+  portfolio figures.
+- **Forward / offered → `nextEpochPerformanceFeePercent`**: a rate for money
+  not yet lent or a projection forward — `netTrancheApyBounds`,
+  `maxNetRateCeiling`, `pickHighestYieldTranche` (its ranking and `netApy`),
+  and `Locking.calculateUserLockProjectedProtocolFeeRewards` (a one-year
+  projection for a new lock) — because a deposit made now earns from the
+  next epoch, where every change starts.
+- The current-epoch fee is FINAL once the subgraph has indexed up to the
+  epoch start. The next-epoch fee is never final: it is "as of
+  `asOfTimestamp`", and `NaN` when the schedule was more than an hour old at
+  read time by CHAIN time (`PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`,
+  3600 s; a subgraph more than 30 s ahead of chain time means that time is
+  lagging, and nothing is trusted). A result you hold or cache must be re-read
+  within that window and on every epoch change: the SDK cannot age a value
+  you already hold.
+- A late clearing charges the fee of the epoch it CLEARS, so right after a
+  change a weekly projection can be one epoch's fee off.
+
+### What consumers must change
+
+- Net each rate with that tranche's own fee, by the rule above, instead of
+  `getPerformanceFee()` / `kasu.strategies.getPerformanceFeePercent()`. A
+  fixed-term option or lock uses its parent tranche's fee. `NaN` (`null` after
+  JSON) means unknown: render "no rate".
+- Show a pending change when `nextEpochPerformanceFeePercent` differs from
+  `performanceFeePercent`.
+- `netTrancheApyBounds(tranches)`, `maxNetRateCeiling(pools)`: drop the fee
+  argument. Passing it still compiles, but it is used only for a tranche
+  whose fee field is ABSENT; a present `null` / `NaN` stays unknown.
+- `weeklyInterest`: set `feePercent` on each `InterestSlice`
+  (`tranche.performanceFeePercent`) and call `weeklyInterest(slices)`.
+- The two breaks above.
+
+### Fees only for the chain's current epoch, judged by the chain's time
+
+The fee checks keep no clock of their own. Each read that resolves fees asks
+the CHAIN, at read time, for two facts and uses only those:
+`SystemVariables.currentEpochNumber()` — the epoch the chain is in — and the
+latest block's timestamp — "now". The two are read in parallel (one round
+trip; XDC has no Multicall3, so two calls), alongside the subgraph schedule,
+each bounded by a 10 s timeout so a hanging RPC takes the failure path. The
+whole subgraph schedule read (first request and pages) is bounded by 20 s:
+past it, a read that carries fees as fields returns its data with every fee
+`NaN` (`unreadable`), and an explicit schedule read rejects. A chain read is
+never accepted from the caller: each read takes its own, fresh, so a held
+one cannot be replayed into a later read.
+
+- **The epoch passed ≠ the chain's current epoch** → every fee `NaN`
+  (`'not-current-epoch'`); the data is still returned. A past, future or
+  sentinel epoch — e.g. `getUserRequests(address, '0')` — never gets the fees
+  of the wrong epoch, and a caller still holding the previous epoch after a
+  boundary gets none.
+- **The chain's epoch or time unread, timed out or non-finite** → every fee
+  `NaN` (`'clock-unavailable'`); the data is still returned. No device clock
+  is used anywhere, so a device clock hours off (or a sleeping device) can
+  neither hide a rate nor show a wrong one.
+- **A consistency belt with chain now**:
+  `start(E) − 300 s ≤ now < start(E) + EPOCH_DURATION_SECONDS − 30 s`
+  (`isCurrentEpochByClock`); the last 30 s of an epoch fail closed.
+- **The current-epoch fee** needs `asOfTimestamp ≥ start(E)` (unchanged).
+- **The subgraph ahead of chain now** by more than 30 s
+  (`asOfTimestamp > now + PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`) means
+  the RPC's view of the chain is lagging → `'clock-unavailable'`.
+- **The next-epoch fee** needs `−30 s ≤ now − asOfTimestamp ≤ 3600 s` by
+  chain time (`isNextEpochFeeFresh`; one rule with the one above).
+- `checkPerformanceFeeSchedule(schedule, epoch, epochStart, nowSeconds,
+  chainEpoch?)` stays pure: `nowSeconds` must be chain time or a trusted
+  server clock; `chainEpoch` is optional for a caller with its own trusted
+  epoch and clock.
+- Freshness trusts the RPC's latest block time: an RPC that has stalled
+  together with a stalled subgraph cannot be detected.
+
+**Request budget.** Per fee-carrying read: +1 subgraph request (the
+schedule; more only past 1000 checkpoints per scope) and +1 RPC round trip
+(`currentEpochNumber()` + `getBlock('latest')`, two parallel calls).
+`epochStartTimestamp(E)` is read once per epoch per instance. The facade
+reads that need the current epoch anyway (`kasu.strategies.getAll` /
+`getVisible` / `getById` / `getPlatformStats` / `getTranchePerformanceFee`,
+`kasu.portfolio.getPositions` / `getTransactionHistory` /
+`getRequestStates`) take it from that same chain read and pass it on, so
+they make no second epoch read (`getCurrentEpoch()` only as a fallback when
+the chain's epoch could not be read).
+
+### When the schedule is unreadable or stale
+
+The CURRENT epoch's fees need the subgraph indexed up to the epoch start —
+`asOfTimestamp ≥ SystemVariables.epochStartTimestamp(current)`, no grace
+(`isScheduleCurrentFor`) — else every fee is unknown (`stale`). `asOfTimestamp`
+is `_meta.block.timestamp`, or the chain's time of `_meta.block.number` when
+the subgraph reports `null` (a version still syncing). The NEXT epoch's fees
+are also `NaN` when the schedule was more than an hour old at read time
+(judged once, when it is read).
+
+| Read | Unreadable | Stale |
+| --- | --- | --- |
+| `getPoolOverview`, `getPoolTranches`, `kasu.strategies.getAll` / `getVisible` / `getById` / `getPlatformStats` | Data returned; every fee field `NaN` | Same |
+| `UserLending.getUserRequests` (and `getTransactionHistory` / `getRequestStates`) | Data returned; request and event fees `NaN` | Same |
+| `kasu.portfolio.getPositions` | Data returned; tranche fees `NaN`, `summary.weekly.protocolFeesEarned` `'NaN'` | Same |
+| `Portfolio.getPortfolioSummary` | Data returned; `weekly.protocolFeesEarned` `'NaN'` | Same |
+| `Locking.calculateUserLockProjectedProtocolFeeRewards` | `NaN` | `NaN` (also when only the next-epoch fee is too old) |
+| `Portfolio.calculateWeeklyProtocolFees` (pure) | `NaN` for an unknown schedule, and for one not checked for its `epochId` | — |
+| `kasu.strategies.getTranchePerformanceFee` | Rejects | Both fees `NaN`, `unknownReason: 'stale'` (only `nextPercent` when just the next-epoch fee is too old) |
+| `DataService.getPerformanceFeeSchedule`, `DataService.resolveTranchePerformanceFeeRaw` | Reject (also past the 20 s subgraph timeout) | No staleness check — a raw lookup for any epoch, history included. For the fee in force now use `kasu.strategies.getTranchePerformanceFee` |
+
+A schedule passed to `getPoolOverview` / `getPortfolioSummary` must come
+from `getCurrentPerformanceFeeSchedule(epoch)` for THAT epoch: an untagged
+one (a raw `getPerformanceFeeSchedule()` result) or one checked for another
+epoch gives unknown fees (`unchecked`). Never the old global fee.
+
+### Added
+
+- **Domain `performance-fee.ts`**: `resolvePerformanceFee(schedule, poolId,
+  trancheId, epoch)` (tranche override → pool override → global checkpoint →
+  base fee, each the entry with the largest `startEpoch <= epoch`; a cleared
+  override falls through; a set 0 is 0%; an unknown base that is needed is
+  `NaN`; addresses compare case-insensitively; a raw lookup with no checks),
+  `tranchePerformanceFee` (current and next epoch, with `unknownReason`; only
+  from a schedule checked for that epoch — a raw one gives `NaN`,
+  `unchecked`),
+  `pendingPerformanceFeeChange` (`{ current, next }` only when they differ),
+  `feePercentOf` (held-now fee), `offerFeePercentOf` (offered fee),
+  `isScheduleCurrentFor`, `isNextEpochFeeFresh`,
+  `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (3600),
+  `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS` (300 — how early before an
+  epoch's start `now` may be), `isCurrentEpochByClock`,
+  `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS` (30),
+  `EPOCH_DURATION_SECONDS` (604 800, `SystemVariables.epochDuration()`),
+  `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`,
+  `unknownPerformanceFeeSchedule`; types `PerformanceFeeSchedule` (with
+  `asOfBlock`, `asOfTimestamp`, `checkedForEpoch`, `nextEpochFeeFresh`,
+  `unknownReason`), `PerformanceFeeUnknownReason` (`'unreadable' | 'stale' |
+  'unchecked' | 'not-current-epoch' | 'clock-unavailable' |
+  'base-fee-unknown' | 'invalid'`),
+  `GlobalPerformanceFeeCheckpoint`, `ScopedPerformanceFeeCheckpoint`,
+  `TranchePerformanceFee` (`{ epoch, currentPercent, nextPercent,
+  unknownReason? }`), `PendingPerformanceFeeChange`.
+- `DataService.getPerformanceFeeSchedule()` — the base fee, `_meta` and every
+  checkpoint, read at top level by scope, paged until complete, every page
+  pinned to the first page's block; `DataService.getCurrentPerformanceFeeSchedule(currentEpoch)`
+  — checked and tagged, never rejects; `DataService.getCheckedPerformanceFeeSchedule(currentEpoch)`
+  — the same, rejecting on a failed read; `DataService.getEpochStartTimestamp(epoch)`
+  — read once per epoch per instance (failures retried);
+  `DataService.resolveTranchePerformanceFeeRaw(poolId, trancheId, epoch)` — a
+  RAW schedule lookup for any epoch, history included, with no epoch,
+  staleness or chain check (for the fee in force use
+  `kasu.strategies.getTranchePerformanceFee`).
+- `kasu.strategies.getTranchePerformanceFee(poolId, trancheId)` →
+  `{ epoch, currentPercent, nextPercent, unknownReason? }` and
+  `kasu.strategies.getPerformanceFeeSchedule()`.
+- `performanceFeePercent` and `nextEpochPerformanceFeePercent` on
+  `TrancheData` (so on every `getPoolOverview` tranche and every portfolio
+  position tranche), `PoolTranche`, `StrategyTranche` and `UserRequest`;
+  `performanceFeePercent` on `UserRequestEvent`. One schedule read per call
+  (`getPositions` reads it once, in parallel with the pools, for the
+  positions and the summary).
+- Optional third parameter `feeSchedule` on `DataService.getPoolOverview` and
+  fourth on `Portfolio.getPortfolioSummary` (a schedule or its pending read
+  from `getCurrentPerformanceFeeSchedule` for that epoch).
+- `prepublishOnly` deletes `dist` before building, so output of a removed
+  source file can never ship.
+- `BestTranche.netApy`; optional `InterestSlice.feePercent`.
+
+### Changed
+
+- `netTrancheApyBounds`, `maxNetRateCeiling` and `pickHighestYieldTranche` net
+  each tranche with its own OFFERED fee BEFORE comparing — with 20 / 17 / 15 %
+  the gross and the net order can differ — and fail closed (`null`) when a
+  tranche that counts has no usable fee. `pickHighestYieldTranche` now ranks
+  by the net rate.
+- `Portfolio.calculateWeeklyProtocolFees` charges each tranche's interest at
+  its own CURRENT fee, and no longer reads `systemVariables.performanceFee`.
+  `Locking.calculateUserLockProjectedProtocolFeeRewards` charges each
+  tranche's projected interest at its own NEXT-epoch fee.
+- `getPoolTranches` and the locking projection run their independent reads in
+  parallel.
+
+### Fixed
+
+- `calculateUserLockProjectedProtocolFeeRewards` added the new lock's rKSU to
+  the subgraph's total as a STRING (`"900" + 100` → `"900100"`); it now adds
+  numbers.
+
+### Deprecated
+
+- `DataService.getPerformanceFee()` and
+  `StrategiesFacade.getPerformanceFeePercent()`: the latest GLOBAL fee set,
+  which can still be pending and ignores pool and tranche overrides.
+- The single `feePercent` argument of `netTrancheApyBounds`,
+  `maxNetRateCeiling` and `weeklyInterest`.
+
 ## 2.19.0
 
 The kasu-contracts 2026-11 upgrade (live on Base, XDC AUDD and XDC USDC).

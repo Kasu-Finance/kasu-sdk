@@ -47,11 +47,14 @@ const kasu = Kasu.create({ chain: 'base' });
 // The strategies a lender should see: active, not oversubscribed, capacity first.
 const strategies = await kasu.strategies.getVisible();
 
-// Rates are NET of the platform performance fee. `getPerformanceFeePercent()`
-// returns a percentage in 0..100 (10 = ten percent), never a fraction.
-const feePercent = await kasu.strategies.getPerformanceFeePercent();
+// Rates are NET of the performance fee, which can differ per pool and per
+// tranche. Each tranche carries its own: a percentage in 0..100 (15 = fifteen
+// percent), never a fraction. An OFFERED rate uses the next epoch's fee (a
+// deposit made now earns from then); interest on money held now uses
+// `performanceFeePercent`.
 for (const s of strategies) {
-    const net = netEffectiveApy(s.tranches[0].apy, feePercent);
+    const t = s.tranches[0];
+    const net = netEffectiveApy(t.apy, t.nextEpochPerformanceFeePercent);
     console.log(s.name, `${(net * 100).toFixed(2)}% p.a. net`);
 }
 
@@ -120,7 +123,7 @@ You can also pass a whole `ChainConfigEntry` instead of a chain key.
 
 | Facade            | Methods                                                                                                                 | Purpose                         |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `kasu.strategies` | `getAll()`, `getVisible()`, `getById()`, `getPlatformStats()`, `getPerformanceFeePercent()`, `calculateDepositLimits()`, `getRiskPerformance(poolId)`, `getOriginator(poolId)`, `getOriginatorHistory(poolId)`, `getRiskManagementGroups(poolId)`, `getPoolTvlHistory(poolId)`, `getPoolTvlHistoryWindow(poolId)` | Browse pools, APY, capacity, risk, originator, TVL history |
+| `kasu.strategies` | `getAll()`, `getVisible()`, `getById()`, `getPlatformStats()`, `getTranchePerformanceFee(poolId, trancheId)`, `getPerformanceFeeSchedule()`, `getPerformanceFeePercent()` (deprecated), `calculateDepositLimits()`, `getRiskPerformance(poolId)`, `getOriginator(poolId)`, `getOriginatorHistory(poolId)`, `getRiskManagementGroups(poolId)`, `getPoolTvlHistory(poolId)`, `getPoolTvlHistoryWindow(poolId)` | Browse pools, APY, capacity, risk, originator, TVL history |
 | `kasu.deposits`   | `deposit()`, `withdraw()`, `withdrawMax()`, `getUserClaimableAssets(poolId, user)`, `claimAssets(poolId)`, `buildKycParams()`, `isClearingPending()` | Submit transactions; held payouts |
 | `kasu.portfolio`  | `getPositions()`, `getYieldHistory()`, `getTransactionHistory()`, `getRequestStates()`                                  | Lender balances, yield, per-cycle earnings (net, in the chain's own stable token), history |
 | `kasu.flows`      | `deposit(ports)`, `withdraw(ports?)`                                                                                    | Headless transaction pipelines  |
@@ -289,6 +292,7 @@ application formats them in its own design system and language.
 | Module               | Exports                                                                                                                                                                                                  |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rates                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`                                                                                                                                  |
+| Performance fee      | `resolvePerformanceFee`, `tranchePerformanceFee`, `pendingPerformanceFeeChange`, `feePercentOf` (held now), `offerFeePercentOf` (offered), `isScheduleCurrentFor`, `isNextEpochFeeFresh`, `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`, `isCurrentEpochByClock`, `EPOCH_DURATION_SECONDS`, `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`, `checkPerformanceFeeSchedule`, `performanceFeeScheduleForEpoch`, `unknownPerformanceFeeSchedule` — the fee of a tranche for an epoch (tranche override, else pool override, else global, else the base fee; `NaN` when unknown), from the schedule `DataService.getPerformanceFeeSchedule()` reads |
 | Tranches             | `trancheHasCapacity`, `poolAllTranchesFull`, `derivePoolStatus`, `trancheRiskRank`, `compareTrancheSeniority`, `pickDefaultTrancheId`, `trancheApyBounds`, `netTrancheApyBounds`, `MIN_TRANCHE_CAPACITY` |
 | Deposit bounds       | `resolveDepositBounds`, `resolveBoundShortcuts`, `isBelowMinimumCapacity`, `parseTrancheBound`, `floorToCents`, `ceilToCents`                                                                            |
 | Pools                | `selectVisiblePools`, `poolMaxApy`, `pickHighestYieldTranche`, `maxNetRateCeiling`                                                                                                                       |
@@ -321,6 +325,38 @@ Rules worth knowing:
   wrong number when an input is out of domain. Render that as "no rate", never
   as zero, and never substitute a fee of `0` for one you have not loaded — a
   fee-less rate overstates what a lender earns.
+- **Each tranche is netted with its own fee (2.20.0).** The performance fee
+  can differ per pool and per tranche, so every tranche the SDK returns
+  (`getPoolOverview`, `kasu.strategies`, portfolio positions, user requests)
+  carries `performanceFeePercent` (current epoch) and
+  `nextEpochPerformanceFeePercent`. **Held now → `performanceFeePercent`;
+  offered → `nextEpochPerformanceFeePercent`.** `netTrancheApyBounds`,
+  `maxNetRateCeiling` and `pickHighestYieldTranche` net each tranche with its
+  offered fee before comparing; `weeklyInterest` nets each slice with its own
+  `feePercent` (held now). The old single-fee argument is used only for a
+  tranche whose fee field is absent — a `null` (a `NaN` after JSON) stays
+  unknown. When the fee schedule cannot be read, or the subgraph has not
+  indexed up to the start of the current epoch, the reads still return and
+  every fee is `NaN`. The NEXT-epoch fee is never final: it is `NaN` when the
+  schedule was more than an hour old at read time. A result you hold or cache
+  must be re-read within that window and on every epoch change: the SDK
+  cannot age a value you already hold. `getPerformanceFeeSchedule`,
+  `kasu.strategies.getTranchePerformanceFee` and the raw
+  `DataService.resolveTranchePerformanceFeeRaw` reject on a failed read instead.
+  A schedule passed to `getPoolOverview` / `getPortfolioSummary` must be the
+  one `getCurrentPerformanceFeeSchedule(epoch)` returned for that epoch. Fees
+  are given only when the `epochId` passed is the current epoch (a sentinel
+  such as `'0'` gives `NaN`, `not-current-epoch`; so does the last 30 s of an
+  epoch). Each read asks the chain itself, at read time, for its current
+  epoch and its latest block's time (one round trip, 10 s timeout; the
+  subgraph schedule read is bounded by 20 s) — no
+  device clock is used — so a clock that is off, or a device that slept,
+  neither hides the rates nor shows a wrong one. When the chain cannot be
+  read, the data is returned with every fee `NaN` (`clock-unavailable`). A late
+  clearing charges the fee of the epoch it clears, so a weekly projection can
+  be one epoch's fee off right after a change. `getPerformanceFee()` /
+  `getPerformanceFeePercent()` are deprecated: they return the latest GLOBAL
+  fee set, which can still be pending and ignores overrides.
 - **`Strategy.summary` is CMS editorial, cleaned, never authored.** It is
   `liteDescription` when usable, else the first paragraph of `description`,
   with inline markdown markers stripped and whitespace collapsed to one line.

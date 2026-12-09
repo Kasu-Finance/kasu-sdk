@@ -94,3 +94,21 @@ export function isBlockUnavailableError(error: unknown): boolean {
     const text = errorTexts(error).join(' ').toLowerCase();
     return BLOCK_UNAVAILABLE_PATTERNS.some((pattern) => text.includes(pattern));
 }
+
+/**
+ * An epoch id as the SDK passes it around (a decimal string from
+ * `getCurrentEpoch`, a number or a bigint) as a number. Anything else —
+ * `undefined` included — is `NaN`, never a throw, which the fee resolution
+ * turns into an unknown fee rather than a wrong one.
+ */
+export function epochNumberOf(epochId: unknown): number {
+    if (typeof epochId === 'number') return epochId;
+    if (typeof epochId === 'bigint') {
+        return epochId >= BigInt(0) && epochId <= BigInt(Number.MAX_SAFE_INTEGER)
+            ? Number(epochId)
+            : NaN;
+    }
+    if (typeof epochId !== 'string') return NaN;
+    const trimmed = epochId.trim();
+    return /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+}

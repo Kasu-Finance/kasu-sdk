@@ -57,7 +57,24 @@ export interface UserRequest {
     canCancel: boolean;
     events: UserRequestEvent[];
     nftId: string;
+    /** The request tranche's GROSS base APY (0..1 fraction). */
     apy: string;
+    /**
+     * HELD NOW: the performance fee of the request's tranche (`trancheId`)
+     * in the epoch the call was made for, percent 0..100. `NaN` (`null` after
+     * JSON) = unknown, e.g. when the fee schedule could not be read.
+     */
+    performanceFeePercent: number;
+    /**
+     * OFFERED: that tranche's fee for the next epoch, same units — net `apy`
+     * and `fixedTermConfig.apy` with it for a request still pending (money
+     * not yet lent earns from the next epoch). As of the fee schedule's
+     * `asOfTimestamp`. `NaN` when the schedule was more than an hour old at
+     * read time. A result you hold or cache must be re-read within that
+     * window and on every epoch change: the SDK cannot age a value you
+     * already hold.
+     */
+    nextEpochPerformanceFeePercent: number;
     fixedTermConfig:
         | {
               configId: string;
@@ -87,7 +104,16 @@ export interface UserRequestEvent {
     transactionHash: string;
     trancheName: string;
     trancheId: string;
+    /** The event tranche's GROSS base APY (0..1 fraction). */
     apy: string;
+    /**
+     * The CURRENT epoch's performance fee of the event's tranche
+     * (`trancheId`) — the epoch the call was made for — percent 0..100. NOT
+     * the fee charged in the event's own epoch (`epochId`): for that, read
+     * the subgraph's `LendingPoolTrancheEpochPerformanceFee`, or
+     * `resolveTranchePerformanceFeeRaw`. `NaN` = unknown.
+     */
+    performanceFeePercent: number;
     epochId: string;
 }
 export interface UserTrancheBalance {

@@ -3,11 +3,14 @@ import { Provider } from '@ethersproject/providers';
 import { deriveRequestState, RequestState } from '../domain/requests';
 import { YieldHistoryEntry } from '../domain/yield-history';
 import { DataService } from '../services/DataService/data-service';
+import { FEE_CHAIN } from '../services/fee-chain-internal';
 import { Portfolio } from '../services/Portfolio/portfolio';
 import { YieldHistoryOptions } from '../services/Portfolio/yield-history';
 import { UserRequest } from '../services/UserLending/types';
 import { UserLending } from '../services/UserLending/user-lending';
 
+
+import { currentEpochAndChain } from './chain-epoch';
 import { UserPositions } from './types';
 
 /**
@@ -39,10 +42,25 @@ export class PortfolioFacade {
         userAddress: string,
         provider?: Provider,
     ): Promise<UserPositions> {
-        const currentEpoch = await this._userLending.getCurrentEpoch();
+        // ONE chain round trip for the epoch and the fee checks.
+        const { epochId: currentEpoch, chain } = await currentEpochAndChain(
+            this._dataService,
+            this._userLending,
+        );
 
-        const poolOverviews =
-            await this._dataService.getPoolOverview(currentEpoch);
+        // One schedule read for the positions and the summary, in parallel
+        // with the pool read. Never rejects: fee fields are NaN when it is
+        // unreadable or stale.
+        const feeSchedule = this._dataService[FEE_CHAIN].currentSchedule(
+            currentEpoch,
+            chain,
+        );
+
+        const poolOverviews = await this._dataService.getPoolOverview(
+            currentEpoch,
+            undefined,
+            feeSchedule,
+        );
 
         const pools = await this._portfolio.getPortfolioLendingData(
             userAddress,
@@ -55,6 +73,7 @@ export class PortfolioFacade {
             userAddress,
             pools,
             currentEpoch,
+            feeSchedule,
         );
 
         return { pools, summary };
@@ -102,10 +121,14 @@ export class PortfolioFacade {
     async getTransactionHistory(
         userAddress: `0x${string}`,
     ): Promise<UserRequest[]> {
-        const currentEpoch = await this._userLending.getCurrentEpoch();
-        return await this._userLending.getUserRequests(
+        const { epochId, chain } = await currentEpochAndChain(
+            this._dataService,
+            this._userLending,
+        );
+        return await this._userLending[FEE_CHAIN].getUserRequests(
             userAddress,
-            currentEpoch,
+            epochId,
+            chain,
         );
     }
 

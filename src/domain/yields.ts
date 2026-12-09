@@ -46,6 +46,18 @@ export interface InterestSlice {
      * distinguishable.
      */
     epochRate: number;
+    /**
+     * The performance fee of the tranche this slice is in, percent 0..100 —
+     * the fee charged NOW, `tranche.performanceFeePercent` (a balance held
+     * now is charged the current epoch's fee; a fixed-term lock's slice takes
+     * its tranche's fee). When present it WINS over `weeklyInterest`'s
+     * `feePercent` argument, so a portfolio across tranches charged
+     * 20 / 17 / 15 / 10 % nets each slice with its own fee. Only an ABSENT
+     * (`undefined`) fee falls back to the argument; `null` (a `NaN` after
+     * JSON), a non-finite or an out-of-range fee is unknown and the result is
+     * `null`. Optional only for compatibility: set it on every slice.
+     */
+    feePercent?: number | null;
 }
 
 /**
@@ -95,38 +107,67 @@ function isUsableFeePercent(feePercent: number | null): feePercent is number {
 }
 
 /**
- * Interest the slices accrue over ONE epoch, net of the fee.
+ * Interest the slices accrue over ONE epoch, net of each slice's fee.
  *
  * ```
- * weekly = Σ(slice.balance × slice.epochRate) × (1 − feePercent / 100)
+ * weekly = Σ slice.balance × slice.epochRate × (1 − fee(slice) / 100)
+ * fee(slice) = slice.feePercent if it is defined, else the deprecated scalar
+ *             (a null slice.feePercent stays unknown → the result is null)
  * ```
+ *
+ * Each slice is netted with ITS OWN tranche's fee when it carries one
+ * (`InterestSlice.feePercent` — the CURRENT epoch's fee, a balance held now);
+ * the `feePercent` argument is the legacy single fee, used only for a slice
+ * whose fee is absent. Call `weeklyInterest(slices)` with every slice's fee
+ * set.
+ *
+ * A projection, not what the next clearing will credit to the cent: a late
+ * clearing charges the fee of the epoch it CLEARS, so right after a fee
+ * change the next credit can be charged the previous epoch's fee.
  *
  * **The rate is the raw per-epoch one, never the APY.** An APY is that rate
  * already compounded over `EPOCHS_IN_YEAR`; dividing it by 365 charges a day
  * of compounded annual growth to a single day and overstates it.
  *
  * FAILS CLOSED, returning `null` rather than a wrong number:
- * - a `null`, non-finite or out-of-domain fee — a fee-less projection dressed
+ * - a slice with a POSITIVE balance whose fee (its own, else the argument)
+ *   is missing, non-finite or out of domain — a fee-less projection dressed
  *   up as the lender's net earnings is the failure this guards;
+ * - a `feePercent` argument that is passed but unusable while no slice
+ *   carries its own fee (unchanged from the single-fee form);
  * - any slice with a POSITIVE balance and a non-finite rate — skipping it
  *   would return a silently partial total, quietly missing that slice.
  *
  * Non-finite and non-positive BALANCES are skipped: a slice with nothing in it
  * earns nothing whatever its rate, so it cannot hide earnings. A portfolio
  * with nothing lent is therefore a legitimate `0`, never `null`.
+ *
+ * @param feePercent DEPRECATED, optional: a single fee 0..100 for slices
+ *   without their own `feePercent`.
  */
 export function weeklyInterest(
     slices: readonly InterestSlice[],
-    feePercent: number | null,
+    feePercent?: number | null,
 ): number | null {
-    if (!isUsableFeePercent(feePercent)) return null;
-    let gross = 0;
+    if (
+        feePercent !== undefined &&
+        !isUsableFeePercent(feePercent) &&
+        slices.every((slice) => slice.feePercent === undefined)
+    ) {
+        return null;
+    }
+    let net = 0;
     for (const slice of slices) {
         if (!Number.isFinite(slice.balance) || slice.balance <= 0) continue;
         if (!Number.isFinite(slice.epochRate)) return null;
-        gross += slice.balance * slice.epochRate;
+        const fee =
+            slice.feePercent === undefined
+                ? (feePercent ?? null)
+                : slice.feePercent;
+        if (!isUsableFeePercent(fee)) return null;
+        net += slice.balance * slice.epochRate * (1 - fee / 100);
     }
-    return gross * (1 - feePercent / 100);
+    return net;
 }
 
 /**

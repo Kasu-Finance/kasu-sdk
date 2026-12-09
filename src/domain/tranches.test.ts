@@ -298,3 +298,60 @@ describe('netTrancheApyBounds', () => {
         );
     });
 });
+
+describe('netTrancheApyBounds — each tranche with its own fee (2.20.0)', () => {
+    const feeRated = (
+        minApy: string,
+        maxApy: string,
+        performanceFeePercent: number,
+    ): TrancheData =>
+        ({
+            minApy,
+            maxApy,
+            performanceFeePercent,
+            // An offer is netted with the next epoch's fee; no change pending.
+            nextEpochPerformanceFeePercent: performanceFeePercent,
+        }) as unknown as TrancheData;
+
+    it('nets each tranche with its own fee, then takes the bounds over the NET values', () => {
+        // Junior 20% on 15.0%, Mezzanine 17% on 14.8%, Senior 15% on 14.6%.
+        const bounds = netTrancheApyBounds([
+            feeRated('0.150', '0.150', 20),
+            feeRated('0.148', '0.148', 17),
+            feeRated('0.146', '0.146', 15),
+        ]);
+        // The highest gross (Junior) is the LOWEST net, and vice versa.
+        expect(bounds).toEqual({
+            min: netEffectiveApy(0.15, 20),
+            max: netEffectiveApy(0.146, 15),
+        });
+        // One global 10% fee would have given a different range.
+        expect(
+            netTrancheApyBounds(
+                [rated('0.150', '0.150'), rated('0.146', '0.146')],
+                FEE,
+            ),
+        ).toEqual({
+            min: netEffectiveApy(0.146, FEE),
+            max: netEffectiveApy(0.15, FEE),
+        });
+    });
+
+    it("the tranche's own fee wins over the legacy scalar", () => {
+        expect(netTrancheApyBounds([feeRated('0.14', '0.22', 15)], FEE)).toEqual({
+            min: netEffectiveApy(0.14, 15),
+            max: netEffectiveApy(0.22, 15),
+        });
+    });
+
+    it('fails closed when a contributing tranche has no usable fee', () => {
+        expect(
+            netTrancheApyBounds([
+                feeRated('0.14', '0.22', 15),
+                feeRated('0.10', '0.12', NaN),
+            ]),
+        ).toBeNull();
+        // Fee-less and no scalar: nothing to net with.
+        expect(netTrancheApyBounds([rated('0.14', '0.22')])).toBeNull();
+    });
+});

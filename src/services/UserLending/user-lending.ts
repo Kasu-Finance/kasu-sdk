@@ -27,12 +27,19 @@ import {
     IUserManagerAbi,
     IUserManagerAbi__factory,
 } from '../../contracts';
+import {
+    resolvePerformanceFee,
+    tranchePerformanceFee,
+} from '../../domain/performance-fee';
 import { SdkConfig } from '../../sdk-config';
 import { DataService } from '../DataService/data-service';
 import {
     createDirectusClient,
     KasuDirectusClient,
 } from '../DataService/directus-client';
+import { ChainNow } from '../DataService/performance-fees';
+import { FEE_CHAIN } from '../fee-chain-internal';
+import { epochNumberOf } from '../shared';
 
 import { mapUserRequestEventType } from './helper';
 import {
@@ -416,9 +423,40 @@ export class UserLending {
         return await this._lendingPoolManagerAbi.claimAssets(lendingPool);
     }
 
+    /**
+     * Every request of `userAddress`, with each request's and event's
+     * tranche performance fee for `epochId`.
+     *
+     * Fees are returned only when `epochId` is the current epoch — the
+     * chain's `currentEpochNumber()`, read at the same time; for a past,
+     * future or sentinel epoch (e.g. `'0'`) the data is returned with every
+     * fee `NaN` (`not-current-epoch`). The chain is read for that check on
+     * every call.
+     */
     async getUserRequests(
         userAddress: `0x${string}`,
         epochId: string,
+    ): Promise<UserRequest[]> {
+        return await this._getUserRequests(userAddress, epochId);
+    }
+
+    /**
+     * INTERNAL (see `FEE_CHAIN`): `getUserRequests` with the facade's fresh
+     * per-call chain read, so the chain is not asked twice.
+     */
+    readonly [FEE_CHAIN] = {
+        getUserRequests: (
+            userAddress: `0x${string}`,
+            epochId: string,
+            chain: ChainNow | Promise<ChainNow>,
+        ): Promise<UserRequest[]> =>
+            this._getUserRequests(userAddress, epochId, chain),
+    };
+
+    private async _getUserRequests(
+        userAddress: `0x${string}`,
+        epochId: string,
+        chain?: ChainNow | Promise<ChainNow>,
     ): Promise<UserRequest[]> {
         const trancheNames: string[][] = [
             ['Senior'],
@@ -426,7 +464,8 @@ export class UserLending {
             ['Junior', 'Mezzanine', 'Senior'],
         ];
 
-        const [subgraphResult, directusResult] = await Promise.all([
+        const currentEpoch = epochNumberOf(epochId);
+        const [subgraphResult, directusResult, feeSchedule] = await Promise.all([
             this._graph.request<UserRequestsSubgraph>(userRequestsQuery, {
                 userAddress: userAddress.toLowerCase(),
                 unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
@@ -442,6 +481,11 @@ export class UserLending {
                       }),
                   )
                 : [],
+            // One schedule read per call, for every request's tranche fee.
+            // Never rejects: unknown (every fee NaN) when unreadable or stale.
+            chain === undefined
+                ? this._dataService.getCurrentPerformanceFeeSchedule(epochId)
+                : this._dataService[FEE_CHAIN].currentSchedule(epochId, chain),
         ]);
 
         const retn: UserRequest[] = [];
@@ -544,6 +588,12 @@ export class UserLending {
                     trancheName: eventTrancheName,
                     trancheId: event.tranche.id,
                     apy: baseApy.toString(),
+                    performanceFeePercent: resolvePerformanceFee(
+                        feeSchedule,
+                        userRequest.lendingPool.id,
+                        event.tranche.id,
+                        currentEpoch,
+                    ),
                     epochId: event.epochId,
                 });
             }
@@ -588,6 +638,13 @@ export class UserLending {
             const poolName =
                 directusPool?.poolName ?? userRequest.lendingPool.name;
 
+            const fee = tranchePerformanceFee(
+                feeSchedule,
+                userRequest.lendingPool.id,
+                userRequest.tranche.id,
+                currentEpoch,
+            );
+
             const userRequestBase: UserRequest = {
                 id: userRequest.id,
                 userId: userRequest.user.id,
@@ -617,6 +674,8 @@ export class UserLending {
                 events: events,
                 fixedTermConfig,
                 apy: baseApy.toString(),
+                performanceFeePercent: fee.currentPercent,
+                nextEpochPerformanceFeePercent: fee.nextPercent,
             };
 
             retn.push(userRequestBase);

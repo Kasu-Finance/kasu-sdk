@@ -35,6 +35,15 @@ function pool(over: Partial<PoolOverview>): PoolOverview {
     } as unknown as PoolOverview;
 }
 
+/** The tranche with its own performance fee, as `getPoolOverview` returns it. */
+function withFee(feePercent: number): (t: TrancheData) => TrancheData {
+    return (t) => ({
+        ...t,
+        performanceFeePercent: feePercent,
+        nextEpochPerformanceFeePercent: feePercent,
+    });
+}
+
 const withCapacity = (): TrancheData[] => [
     tranche('Senior', '0.09', '250000', '0.10'),
 ];
@@ -122,8 +131,9 @@ describe('selectVisiblePools', () => {
 });
 
 describe('pickHighestYieldTranche', () => {
+    // Every tranche the SDK hands out carries its own fee; here all 10%.
     const named = (poolName: string, tranches: TrancheData[]): PoolOverview =>
-        pool({ id: poolName, poolName, tranches });
+        pool({ id: poolName, poolName, tranches: tranches.map(withFee(FEE)) });
 
     it('returns null for empty / nullish input', () => {
         expect(pickHighestYieldTranche(undefined)).toBeNull();
@@ -255,6 +265,62 @@ describe('maxNetRateCeiling', () => {
         const tranches = [tranche('Senior', '0.14', '5000', '0.22')];
         expect(maxNetRateCeiling([named('A', tranches)], FEE)).toBe(
             netEffectiveApy(0.22, FEE),
+        );
+    });
+});
+
+describe('per-tranche performance fees (2.20.0)', () => {
+    // Junior 20%, Mezzanine 17%, Senior 15%: the gross and the net order differ.
+    const junior = withFee(20)(tranche('Junior', '0.150', '5000', '0.150'));
+    const mezz = withFee(17)(tranche('Mezzanine', '0.148', '5000', '0.148'));
+    const senior = withFee(15)(tranche('Senior', '0.146', '5000', '0.146'));
+    const strategy = (): PoolOverview =>
+        pool({ id: 'S', poolName: 'S', tranches: [junior, mezz, senior] });
+
+    it('pickHighestYieldTranche ranks by NET rate: the lower gross Senior wins', () => {
+        // Gross: Junior 15.0% > Mezz 14.8% > Senior 14.6%.
+        // Net:   Senior ≈12.28% > Mezz ≈12.14% > Junior ≈11.83%.
+        const best = pickHighestYieldTranche([strategy()]);
+        expect(best?.tranche.name).toBe('Senior');
+        expect(best?.apy).toBe(0.146);
+        expect(best?.netApy).toBe(netEffectiveApy(0.146, 15));
+        // One global fee would have named Junior instead.
+        const oneFee = pickHighestYieldTranche(
+            [pool({ tranches: [junior, mezz, senior].map(withFee(10)) })],
+        );
+        expect(oneFee?.tranche.name).toBe('Junior');
+    });
+
+    it('maxNetRateCeiling nets each tranche with its own fee before taking the highest', () => {
+        const rate = maxNetRateCeiling([strategy()]);
+        expect(rate).toBe(netEffectiveApy(0.146, 15));
+        expect(rate).not.toBe(netEffectiveApy(0.15, 20));
+    });
+
+    it('the tranche fee wins over a legacy scalar; the scalar serves fee-less tranches only', () => {
+        expect(maxNetRateCeiling([strategy()], 10)).toBe(
+            netEffectiveApy(0.146, 15),
+        );
+        const feeless = tranche('Junior', '0.12', '5000', '0.12');
+        expect(maxNetRateCeiling([pool({ tranches: [feeless] })], 10)).toBe(
+            netEffectiveApy(0.12, 10),
+        );
+    });
+
+    it('fails closed when a tranche on offer has no usable fee', () => {
+        const unknown = withFee(NaN)(tranche('Senior', '0.20', '5000', '0.20'));
+        const pools = [pool({ tranches: [junior, unknown] })];
+        expect(maxNetRateCeiling(pools)).toBeNull();
+        expect(pickHighestYieldTranche(pools)).toBeNull();
+        const feeless = tranche('Junior', '0.12', '5000', '0.12');
+        expect(maxNetRateCeiling([pool({ tranches: [feeless] })])).toBeNull();
+        expect(pickHighestYieldTranche([pool({ tranches: [feeless] })])).toBeNull();
+    });
+
+    it('a full tranche needs no fee', () => {
+        const full = withFee(NaN)(tranche('Senior', '0.20', '0', '0.20'));
+        expect(maxNetRateCeiling([pool({ tranches: [junior, full] })])).toBe(
+            netEffectiveApy(0.15, 20),
         );
     });
 });

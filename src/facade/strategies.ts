@@ -1,3 +1,8 @@
+import {
+    PerformanceFeeSchedule,
+    tranchePerformanceFee,
+    TranchePerformanceFee,
+} from '../domain/performance-fee';
 import { PoolTvlHistoryEntry } from '../domain/pool-tvl';
 import { selectVisiblePools } from '../domain/pools';
 import {
@@ -19,8 +24,11 @@ import {
     PoolDelegateProfileAndHistory,
     PoolOverview,
 } from '../services/DataService/types';
+import { FEE_CHAIN } from '../services/fee-chain-internal';
+import { epochNumberOf } from '../services/shared';
 import { UserLending } from '../services/UserLending/user-lending';
 
+import { currentEpochAndChain } from './chain-epoch';
 import {
     DepositLimits,
     FixedTermOption,
@@ -276,8 +284,7 @@ export class StrategiesFacade {
      * ```
      */
     async getAll(poolIds?: string[]): Promise<Strategy[]> {
-        const epochId = await this._userLending.getCurrentEpoch();
-        const pools = await this._dataService.getPoolOverview(epochId, poolIds);
+        const pools = await this._poolOverview(poolIds);
         return pools.map((pool) => this.mapPoolToStrategy(pool));
     }
 
@@ -291,29 +298,76 @@ export class StrategiesFacade {
      * every returned `Strategy` is the untouched pool object.
      */
     async getVisible(poolIds?: string[]): Promise<Strategy[]> {
-        const epochId = await this._userLending.getCurrentEpoch();
-        const pools = await this._dataService.getPoolOverview(epochId, poolIds);
+        const pools = await this._poolOverview(poolIds);
         return selectVisiblePools(pools).map((pool) =>
             this.mapPoolToStrategy(pool),
         );
     }
 
     /**
-     * The chain's performance fee.
+     * The subgraph's global performance fee, percent 0..100 (`10` = ten
+     * percent, NOT `0.10`).
      *
-     * ⚠️ A PERCENTAGE IN 0..100 (`10` means ten percent), NOT a fraction —
-     * feed it to `netEffectiveApy` as-is. Treating it as `0.10` computes a
-     * nonsense negative rate that still renders as a plausible-looking
-     * percentage, which is why the units are stated here and in
-     * `netEffectiveApy`'s own JSDoc.
-     *
-     * ```ts
-     * const feePercent = await kasu.strategies.getPerformanceFeePercent();
-     * const net = netEffectiveApy(strategy.tranches[0].apy, feePercent);
-     * ```
+     * @deprecated This is the latest GLOBAL fee SET, not the fee a tranche is
+     * charged: since the 2026-11 contract upgrade a change is set one epoch
+     * before it applies (so this can be a PENDING fee), and it ignores every
+     * pool and tranche override. Read `tranche.performanceFeePercent` (and
+     * `nextEpochPerformanceFeePercent`) on the strategies `getAll` /
+     * `getVisible` / `getById` return, or `getTranchePerformanceFee`.
      */
     async getPerformanceFeePercent(): Promise<number> {
         return await this._dataService.getPerformanceFee();
+    }
+
+    /**
+     * One tranche's performance fee in the current epoch and the next,
+     * percent 0..100 (`NaN` = unknown). A change is pending when
+     * `nextPercent !== currentPercent`.
+     *
+     * REJECTS when the current epoch, the subgraph schedule or the epoch
+     * start cannot be read. Does NOT reject when the chain's latest block
+     * time cannot be read (or the chain answered after the read began in
+     * another epoch): both fees are then `NaN` with `unknownReason`
+     * `'clock-unavailable'` / `'not-current-epoch'`. When the subgraph has not
+     * indexed up to the start of the current epoch, both fees are `NaN`
+     * (`'stale'`); when the schedule is older than
+     * `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` by chain time,
+     * `nextPercent` is `NaN`. One chain round trip (epoch + latest block).
+     *
+     * ```ts
+     * const { currentPercent, nextPercent } =
+     *     await kasu.strategies.getTranchePerformanceFee(poolId, trancheId);
+     * const net = netEffectiveApy(tranche.apy, currentPercent);
+     * ```
+     */
+    async getTranchePerformanceFee(
+        poolId: string,
+        trancheId: string,
+    ): Promise<TranchePerformanceFee> {
+        const { epochId, chain } = await currentEpochAndChain(
+            this._dataService,
+            this._userLending,
+        );
+        const schedule = await this._dataService[FEE_CHAIN].checkedSchedule(
+            epochId,
+            chain,
+        );
+        return tranchePerformanceFee(
+            schedule,
+            poolId,
+            trancheId,
+            epochNumberOf(epochId),
+        );
+    }
+
+    /**
+     * The deployment's whole performance-fee schedule (base fee, global,
+     * pool and tranche checkpoints). Resolve any tranche and epoch from it
+     * with `resolvePerformanceFee`, or find pending changes with
+     * `pendingPerformanceFeeChange`.
+     */
+    async getPerformanceFeeSchedule(): Promise<PerformanceFeeSchedule> {
+        return await this._dataService.getPerformanceFeeSchedule();
     }
 
     /**
@@ -374,8 +428,7 @@ export class StrategiesFacade {
      * Aggregate platform statistics (TVL, loans, yield, loss rate).
      */
     async getPlatformStats(): Promise<PlatformStats> {
-        const epochId = await this._userLending.getCurrentEpoch();
-        const pools = await this._dataService.getPoolOverview(epochId);
+        const pools = await this._poolOverview();
         return await this._dataService.getLendingTotals(pools);
     }
 
@@ -406,6 +459,25 @@ export class StrategiesFacade {
     // Private helpers
     // ------------------------------------------------------------------
 
+    /**
+     * The pool overview for the current epoch, with ONE chain round trip:
+     * the epoch and the fee checks' chain facts come from the same
+     * chain read, and the fee schedule is read alongside the pools.
+     */
+    private async _poolOverview(
+        poolIds?: string[],
+    ): Promise<PoolOverview[]> {
+        const { epochId, chain } = await currentEpochAndChain(
+            this._dataService,
+            this._userLending,
+        );
+        return await this._dataService.getPoolOverview(
+            epochId,
+            poolIds,
+            this._dataService[FEE_CHAIN].currentSchedule(epochId, chain),
+        );
+    }
+
     private mapPoolToStrategy(pool: PoolOverview): Strategy {
         const tranches: StrategyTranche[] = pool.tranches.map((t) => ({
             id: t.id,
@@ -423,6 +495,8 @@ export class StrategiesFacade {
                     epochLockDuration: ftd.epochLockDuration,
                 }),
             ),
+            performanceFeePercent: t.performanceFeePercent,
+            nextEpochPerformanceFeePercent: t.nextEpochPerformanceFeePercent,
             _raw: t,
         }));
 

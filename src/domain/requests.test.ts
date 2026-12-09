@@ -54,6 +54,8 @@ function makeRequest(overrides: Partial<UserRequest> = {}): UserRequest {
         events: [],
         nftId: '',
         apy: '0',
+        performanceFeePercent: 10,
+        nextEpochPerformanceFeePercent: 10,
         fixedTermConfig: undefined,
         ...overrides,
     };
@@ -73,6 +75,7 @@ function event(partial: Partial<UserRequestEvent>): UserRequestEvent {
         trancheName: 'Senior',
         trancheId: TRANCHE_ID,
         apy: '0',
+        performanceFeePercent: 10,
         epochId: '0',
         ...partial,
     };

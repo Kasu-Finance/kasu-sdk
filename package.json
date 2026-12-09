@@ -1,6 +1,6 @@
 {
     "name": "@kasufinance/kasu-sdk",
-    "version": "2.19.0",
+    "version": "2.20.0",
     "description": "TypeScript SDK for the Kasu Finance protocol — pool data, portfolio analytics, and KYC-gated deposits and withdrawals on Base and XDC",
     "keywords": [
         "kasu",
@@ -47,7 +47,7 @@
         "test:live": "LIVE_TESTS=1 jest --config=jest-config.ts src/tests",
         "build-tc": "typechain --target ethers-v5 --out-dir src/contracts './abis/*.json'",
         "build": "eslint . && tsc --build --force tsconfig.json",
-        "prepublishOnly": "npm run build && npm run rollup-build",
+        "prepublishOnly": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && npm run build && npm run rollup-build",
         "prepare": "node .githooks/install.cjs",
         "build:watch": "npx tsc -b --force --watch",
         "rollup-build": "rollup -c",

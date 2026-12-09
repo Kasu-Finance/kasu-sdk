@@ -25,12 +25,12 @@ import {
     PastStateUnavailableError,
     pickOpeningClearing,
     poolBalancesAtBlocksQuery,
+    poolTvlClearingBeforeBlockQuery,
+    poolTvlClearingsQuery,
     PoolTvlHistoryAbortedError,
     PoolTvlHistoryOptions,
     PoolTvlHistoryResult,
     PoolTvlHistoryTimeoutError,
-    poolTvlClearingBeforeBlockQuery,
-    poolTvlClearingsQuery,
     resolvePoolTvlHistoryWindow,
     runCancellable,
     TVL_HISTORY_BLOCKS_PER_REQUEST,
@@ -377,6 +377,18 @@ function harness(
                 }
                 return Promise.resolve(out);
             }
+            if (document.includes('getPerformanceFeeSchedule')) {
+                return Promise.resolve({
+                    _meta: { block: { number: 1, timestamp: T0 + 10 * WEEK } },
+                    systemVariables: {
+                        basePerformanceFee: '10',
+                        basePerformanceFeeKnown: true,
+                    },
+                    global: [],
+                    pool: [],
+                    tranche: [],
+                });
+            }
             if (document.includes('getAllPoolOverview')) {
                 return Promise.resolve({
                     lendingPools: state.pools.map((p) => ({
@@ -467,7 +479,17 @@ function harness(
     const currentEpochReads = jest.fn(() =>
         Promise.resolve(BigNumber.from(state.currentEpoch)),
     );
-    internals._systemVariablesAbi = { currentEpochNumber: currentEpochReads };
+    // No network in a unit test: the fee checks read the chain's latest
+    // block for their clock; answer it with the emulated chain's time.
+    (internals as unknown as { _provider: unknown })._provider = {
+        getBlock: (): Promise<{ timestamp: number }> =>
+            Promise.resolve({ timestamp: T0 + 10 * WEEK }),
+    };
+    internals._systemVariablesAbi = {
+        currentEpochNumber: currentEpochReads,
+        epochStartTimestamp: (epoch: number): Promise<BigNumber> =>
+            Promise.resolve(BigNumber.from(T0 + Number(epoch) * WEEK)),
+    };
     internals._externalTvlAbi = {
         externalTVLOfPool: (poolId: string) =>
             Promise.resolve(BigNumber.from(state.offChainNow[poolId])),

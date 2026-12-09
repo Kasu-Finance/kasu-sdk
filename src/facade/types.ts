@@ -285,6 +285,22 @@ export interface StrategyTranche {
     availableCapacity: string;
     /** Fixed-term deposit options on this tranche. */
     fixedTermOptions: FixedTermOption[];
+    /**
+     * HELD NOW: the fee charged on this tranche's interest in the current
+     * epoch, percent 0..100 (`15` = 15%). `NaN` = unknown: render "no rate".
+     */
+    performanceFeePercent: number;
+    /**
+     * OFFERED: the fee for the next epoch, same units — net the offered
+     * `apy`, `minApy`, `maxApy` and every fixed-term option's `apy` with it
+     * (`netEffectiveApy`): a deposit made now earns from the next epoch.
+     * As of the fee schedule's `asOfTimestamp`. `NaN` when the schedule was
+     * more than an hour old at read time. A result you hold or cache must be
+     * re-read within that window and on every epoch change: the SDK cannot
+     * age a value you already hold. Equal to `performanceFeePercent` when no
+     * change is pending.
+     */
+    nextEpochPerformanceFeePercent: number;
     /** Raw `TrancheData` for power-users. */
     _raw: TrancheData;
 }

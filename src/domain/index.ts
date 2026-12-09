@@ -34,6 +34,32 @@ export {
 } from './rates';
 
 export {
+    checkPerformanceFeeSchedule,
+    EPOCH_DURATION_SECONDS,
+    feePercentOf,
+    isCurrentEpochByClock,
+    isNextEpochFeeFresh,
+    isScheduleCurrentFor,
+    offerFeePercentOf,
+    pendingPerformanceFeeChange,
+    PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS,
+    PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS,
+    PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS,
+    performanceFeeScheduleForEpoch,
+    resolvePerformanceFee,
+    tranchePerformanceFee,
+    unknownPerformanceFeeSchedule,
+} from './performance-fee';
+export type {
+    GlobalPerformanceFeeCheckpoint,
+    PendingPerformanceFeeChange,
+    PerformanceFeeSchedule,
+    PerformanceFeeUnknownReason,
+    ScopedPerformanceFeeCheckpoint,
+    TranchePerformanceFee,
+} from './performance-fee';
+
+export {
     AU_ALPHA3,
     AU_MIN_CUMULATIVE_BY_STABLE,
     auMinimumRemaining,

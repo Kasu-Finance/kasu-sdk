@@ -18,8 +18,16 @@ import {
     IUserManagerAbi__factory,
 } from '../../contracts';
 import { MAX_ADDITIONAL_LOYALTY_LEVELS } from '../../domain/loyalty';
+import { tranchePerformanceFee } from '../../domain/performance-fee';
 import { epochRateToApy, EPOCHS_IN_YEAR } from '../../domain/rates';
 import { SdkConfig } from '../../sdk-config';
+import {
+    fetchCurrentPerformanceFeeSchedule,
+    PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS,
+    PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS,
+    readChainNow,
+    withTimeout,
+} from '../DataService/performance-fees';
 import {
     getAllTrancheConfigurationsQuery,
     getAllTranchesQuery,
@@ -28,6 +36,7 @@ import {
     TrancheConfigurationSubgraphResult,
     TrancheSubgraphResult,
 } from '../DataService/subgraph-types';
+import { epochNumberOf } from '../shared';
 
 import {
     claimedFeesQuery,
@@ -69,10 +78,22 @@ export class KSULocking {
     private readonly _userLoyaltyRewardsAbi: IUserLoyaltyRewardsAbi;
     private readonly _isLiteDeployment: boolean;
 
+    /** The chain, for a block's time when the subgraph reports none. */
+    private readonly _provider: Provider | undefined;
+    /** `epochStartTimestamp` per epoch (immutable); failures are dropped. */
+    private readonly _epochStarts = new Map<number, Promise<number>>();
+    /** How long a chain read for the fee checks may take, milliseconds. */
+    private readonly _chainReadTimeoutMs = PERFORMANCE_FEE_CHAIN_READ_TIMEOUT_MS;
+    /** How long the whole fee-schedule subgraph read may take, milliseconds. */
+    private readonly _subgraphTimeoutMs = PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS;
+
     constructor(
         private _kasuConfig: SdkConfig,
         signerOrProvider: Signer | Provider,
     ) {
+        this._provider = Signer.isSigner(signerOrProvider)
+            ? signerOrProvider.provider
+            : signerOrProvider;
         this._isLiteDeployment = _kasuConfig.isLiteDeployment;
 
         this._contractAbi = IKSULockingAbi__factory.connect(
@@ -194,6 +215,19 @@ export class KSULocking {
         return await this._contractAbi.userTotalDeposits(userAddress);
     }
 
+    /**
+     * The protocol-fee rewards a new lock of `KSULocked` KASU for
+     * `lockPeriod` is projected to earn in a year, in stable units.
+     *
+     * A FORWARD projection for a lock not yet made, so each tranche's
+     * projected interest is charged with THAT tranche's fee for the NEXT
+     * epoch (`epochId + 1`; tranche override, else pool override, else
+     * global — the "offered → next epoch" rule). `NaN` when a tranche that
+     * earns interest has an unknown fee — also when the fee schedule cannot
+     * be read, the subgraph is behind the start of `epochId`, or the schedule
+     * is older than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS` (never the
+     * old global fee).
+     */
     async calculateUserLockProjectedProtocolFeeRewards(
         epochId: string,
         KSULocked: number,
@@ -203,36 +237,78 @@ export class KSULocking {
             return 0;
         }
 
-        const lockingSummarySubgraph: LockingSummarySubgraphResult =
-            await this._graph.request(lockingSummariesQuery);
+        const epoch = epochNumberOf(epochId);
+        const request = <T>(
+            document: string,
+            variables: Record<string, unknown> = {},
+        ): Promise<T> => this._graph.request<T>(document, variables);
+        const [
+            lockingSummarySubgraph,
+            lockDetails,
+            systemVariables,
+            feeSchedule,
+            subgraphResults,
+            subgraphConfigurationResults,
+        ] = await Promise.all([
+            request<LockingSummarySubgraphResult>(lockingSummariesQuery),
+            this.lockDetails(lockPeriod),
+            request<SystemVariables>(getSystemVariablesQuery),
+            fetchCurrentPerformanceFeeSchedule(request, epoch, {
+                subgraphTimeoutMs: this._subgraphTimeoutMs,
+                blockTimestamp: async (blockNumber) => {
+                    if (!this._provider) {
+                        throw new Error('no provider to read the block time from');
+                    }
+                    const block = await withTimeout(
+                        this._provider.getBlock(blockNumber),
+                        this._chainReadTimeoutMs,
+                        'getBlock',
+                    );
+                    return block.timestamp;
+                },
+                epochStartTimestamp: () => this._epochStartTimestamp(epoch),
+                // The chain's epoch and latest block time, read now.
+                chainNow: () =>
+                    readChainNow(
+                        {
+                            currentEpochNumber: () =>
+                                this._systemVariablesAbi.currentEpochNumber(),
+                            latestBlockTimestamp: async () => {
+                                if (!this._provider) {
+                                    throw new Error('no provider');
+                                }
+                                return (await this._provider.getBlock('latest'))
+                                    .timestamp;
+                            },
+                        },
+                        this._chainReadTimeoutMs,
+                    ),
+            }),
+            request<TrancheSubgraphResult>(getAllTranchesQuery, {
+                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
+            }),
+            request<TrancheConfigurationSubgraphResult>(
+                getAllTrancheConfigurationsQuery,
+                {
+                    unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
+                    epochId,
+                },
+            ),
+        ]);
         const lockingSummary = lockingSummarySubgraph.lockingSummaries[0];
-        const totalRKSU = lockingSummary.totalRKsuAmount;
-
-        const lockDetails = await this.lockDetails(lockPeriod);
+        const totalRKSU = parseFloat(lockingSummary.totalRKsuAmount);
 
         const newUserRKSU =
             (KSULocked + KSULocked * lockDetails.ksuBonusMultiplier) *
             lockDetails.rKsuMultiplier;
         const totalRKSUAfterLock = totalRKSU + newUserRKSU;
 
-        const systemVariables: SystemVariables = await this._graph.request(
-            getSystemVariablesQuery,
-        );
-        const performanceFee =
-            parseFloat(systemVariables.systemVariables.performanceFee) / 100;
         const ecosystemFee =
             parseFloat(systemVariables.systemVariables.ecosystemFeeRate) / 100;
 
-        let projectedYearlyPlatformInterest = 0;
-        const subgraphResults: TrancheSubgraphResult =
-            await this._graph.request(getAllTranchesQuery, {
-                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
-            });
-        const subgraphConfigurationResults: TrancheConfigurationSubgraphResult =
-            await this._graph.request(getAllTrancheConfigurationsQuery, {
-                unusedPools: this._kasuConfig.UNUSED_LENDING_POOL_IDS,
-                epochId,
-            });
+        // Kasu's share (the performance fee) of each tranche's projected
+        // yearly interest, each at its own fee.
+        let projectedYearlyPerformanceFees = 0;
 
         for (const tranche of subgraphResults.lendingPoolTranches) {
             const trancheConfig =
@@ -254,17 +330,48 @@ export class KSULocking {
                 ? interestUpdates[0].epochInterestRate
                 : trancheConfig.interestRate;
 
-            projectedYearlyPlatformInterest +=
+            const projectedInterest =
                 parseFloat(tranche.balance) *
                 this.calculateApy(parseFloat(interestRate));
+            // Nothing earned, nothing charged: no fee needed.
+            if (projectedInterest === 0) continue;
+
+            const feePercent = tranchePerformanceFee(
+                feeSchedule,
+                tranche.lendingPool.id,
+                tranche.id,
+                epoch,
+            ).nextPercent;
+            if (Number.isNaN(feePercent)) return NaN;
+
+            projectedYearlyPerformanceFees +=
+                projectedInterest * (feePercent / 100);
         }
 
         const totalExpectedEcosystemFees =
-            projectedYearlyPlatformInterest * performanceFee * ecosystemFee;
-        return (
-            (totalExpectedEcosystemFees * newUserRKSU) /
-            parseFloat(totalRKSUAfterLock)
-        );
+            projectedYearlyPerformanceFees * ecosystemFee;
+        return (totalExpectedEcosystemFees * newUserRKSU) / totalRKSUAfterLock;
+    }
+
+    /** `epochStartTimestamp(epoch)`, read once per epoch; failures retried. */
+    private _epochStartTimestamp(epoch: number): Promise<number> {
+        if (!Number.isSafeInteger(epoch) || epoch < 0) {
+            return Promise.reject(new Error(`not an epoch: ${String(epoch)}`));
+        }
+        const cached = this._epochStarts.get(epoch);
+        if (cached) return cached;
+        const read = withTimeout(
+            this._systemVariablesAbi.epochStartTimestamp(epoch),
+            this._chainReadTimeoutMs,
+            'epochStartTimestamp',
+        ).then((start) => start.toNumber());
+        this._epochStarts.set(epoch, read);
+        read.catch(() => {
+            if (this._epochStarts.get(epoch) === read) {
+                this._epochStarts.delete(epoch);
+            }
+        });
+        return read;
     }
 
     /**

@@ -1,8 +1,9 @@
-import { providers } from 'ethers';
+import { BigNumber, providers } from 'ethers';
 
 import { deriveRequestState } from '../../domain/requests';
 import { CHAIN_CONFIGS } from '../../facade/chain-configs';
 import { SdkConfig } from '../../sdk-config';
+import { performanceFeeScheduleQuery } from '../DataService/performance-fees';
 
 import {
     currentEpochFtdAmountQuery,
@@ -220,8 +221,27 @@ function harness(answer: (document: string) => unknown): {
     const internals = lending as unknown as {
         _graph: unknown;
         _clearingCoordinatorAbi: unknown;
+        _dataService: {
+            _graph: unknown;
+            _systemVariablesAbi: unknown;
+            _provider: unknown;
+        };
     };
     internals._graph = { request };
+    internals._dataService._graph = { request };
+    // Epoch 10 started at EPOCH_10_START; the subgraph is indexed past it.
+    // The chain's latest block: two minutes into epoch 10 (no network).
+    internals._dataService._provider = {
+        getBlock: (): Promise<{ timestamp: number }> =>
+            Promise.resolve({ timestamp: EPOCH_10_START + 120 }),
+    };
+    internals._dataService._systemVariablesAbi = {
+        // The chain is in epoch 10.
+        currentEpochNumber: (): Promise<BigNumber> =>
+            Promise.resolve(BigNumber.from(10)),
+        epochStartTimestamp: (): Promise<BigNumber> =>
+            Promise.resolve(BigNumber.from(EPOCH_10_START)),
+    };
     internals._clearingCoordinatorAbi = {
         isLendingPoolClearingPending: (): Promise<boolean> =>
             Promise.resolve(false),
@@ -229,16 +249,113 @@ function harness(answer: (document: string) => unknown): {
     return { lending, request };
 }
 
+const EPOCH_10_START = 1_800_000_000;
+
 async function userRequests(
     ...requests: SubgraphRequest[]
 ): Promise<UserRequest[]> {
+    return await userRequestsWithFees(FEE_SCHEDULE, ...requests);
+}
+
+async function userRequestsWithFees(
+    feeSchedule: unknown,
+    ...requests: SubgraphRequest[]
+): Promise<UserRequest[]> {
     const { lending } = harness((document) => {
+        if (document === performanceFeeScheduleQuery) {
+            if (feeSchedule instanceof Error) throw feeSchedule;
+            return feeSchedule;
+        }
         if (document !== userRequestsQuery) throw new Error('unexpected query');
         // The SDK must not depend on the fixture surviving the call.
         return structuredClone({ userRequests: requests });
     });
     return await lending.getUserRequests(USER, '10');
 }
+
+/**
+ * Base 10%; the Junior tranche's override of 20% is scheduled for epoch 11,
+ * one after the current epoch (10) the requests are read in.
+ */
+const FEE_SCHEDULE = {
+    _meta: { block: { number: 1, timestamp: EPOCH_10_START + 60 } },
+    systemVariables: {
+        basePerformanceFee: '10',
+        basePerformanceFeeKnown: true,
+    },
+    global: [],
+    pool: [],
+    tranche: [
+        {
+            id: `TRANCHE-${TRANCHE_JUNIOR}-11`,
+            address: TRANCHE_JUNIOR,
+            fee: '20',
+            isFeeSet: true,
+            startEpoch: '11',
+        },
+    ],
+};
+
+describe('UserLending.getUserRequests — the tranche performance fee', () => {
+    it("carries the request tranche's fee now and next epoch, on the request and its events", async () => {
+        const [deposit] = await userRequests(FIXED_TERM_DEPOSIT);
+        expect(deposit.performanceFeePercent).toBe(10);
+        expect(deposit.nextEpochPerformanceFeePercent).toBe(20);
+        expect(deposit.events.map((e) => e.performanceFeePercent)).toEqual([10]);
+    });
+
+    it("a sentinel epoch ('0') keeps the requests; every fee is NaN (not-current-epoch)", async () => {
+        const { lending } = harness((document) => {
+            if (document === performanceFeeScheduleQuery) return FEE_SCHEDULE;
+            if (document !== userRequestsQuery) throw new Error('unexpected query');
+            return structuredClone({ userRequests: [FIXED_TERM_DEPOSIT] });
+        });
+        // epochStartTimestamp(0) is epoch 0's start, years before now.
+        (
+            lending as unknown as {
+                _dataService: { _systemVariablesAbi: unknown };
+            }
+        )._dataService._systemVariablesAbi = {
+            currentEpochNumber: (): Promise<BigNumber> =>
+                Promise.resolve(BigNumber.from(10)),
+            epochStartTimestamp: (epoch: number): Promise<BigNumber> =>
+                Promise.resolve(
+                    BigNumber.from(EPOCH_10_START - (10 - Number(epoch)) * 604_800),
+                ),
+        };
+        const [deposit] = await lending.getUserRequests(USER, '0');
+        expect(deposit.requestedAmount).toBe('2000');
+        expect(deposit.performanceFeePercent).toBeNaN();
+        expect(deposit.nextEpochPerformanceFeePercent).toBeNaN();
+        expect(deposit.events[0].performanceFeePercent).toBeNaN();
+        const schedule = await (
+            lending as unknown as {
+                _dataService: {
+                    getCurrentPerformanceFeeSchedule: (e: string) => Promise<{
+                        unknownReason?: string;
+                    }>;
+                };
+            }
+        )._dataService.getCurrentPerformanceFeeSchedule('0');
+        expect(schedule.unknownReason).toBe('not-current-epoch');
+    });
+
+    it('a failed schedule read keeps the requests; every fee is NaN', async () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+            const [deposit] = await userRequestsWithFees(
+                new Error('down'),
+                FIXED_TERM_DEPOSIT,
+            );
+            expect(deposit.requestedAmount).toBe('2000');
+            expect(deposit.performanceFeePercent).toBeNaN();
+            expect(deposit.nextEpochPerformanceFeePercent).toBeNaN();
+            expect(deposit.events[0].performanceFeePercent).toBeNaN();
+        } finally {
+            warn.mockRestore();
+        }
+    });
+});
 
 describe('UserLending.getUserRequests — request amounts in assets', () => {
     it('passes a deposit with a top-up through unchanged (no share price)', async () => {

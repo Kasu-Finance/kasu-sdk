@@ -10,6 +10,7 @@ import {
     PoolOverview,
     RiskManagement,
 } from '../services/DataService/types';
+import { FEE_CHAIN } from '../services/fee-chain-internal';
 import { Portfolio } from '../services/Portfolio/portfolio';
 import { UserRequestStatus } from '../services/UserLending/subgraph-types';
 import { UserRequest } from '../services/UserLending/types';
@@ -245,6 +246,13 @@ describe('StrategiesFacade — subheading and liteDescription', () => {
         const facade = new StrategiesFacade(
             {
                 getPoolOverview: jest.fn().mockResolvedValue([pool(over)]),
+                // The facade's one chain read: epoch 1, its fee check.
+                [FEE_CHAIN]: {
+                    readChainNow: jest
+                        .fn()
+                        .mockResolvedValue({ epoch: 1, nowSeconds: 1 }),
+                    currentSchedule: jest.fn().mockResolvedValue({}),
+                },
             } as unknown as DataService,
             {
                 getCurrentEpoch: jest.fn().mockResolvedValue('1'),
@@ -311,6 +319,13 @@ describe('StrategiesFacade — summary', () => {
         const facade = new StrategiesFacade(
             {
                 getPoolOverview: jest.fn().mockResolvedValue([pool(over)]),
+                // The facade's one chain read: epoch 1, its fee check.
+                [FEE_CHAIN]: {
+                    readChainNow: jest
+                        .fn()
+                        .mockResolvedValue({ epoch: 1, nowSeconds: 1 }),
+                    currentSchedule: jest.fn().mockResolvedValue({}),
+                },
             } as unknown as DataService,
             {
                 getCurrentEpoch: jest.fn().mockResolvedValue('1'),
@@ -634,6 +649,13 @@ describe('StrategiesFacade details fields', () => {
         const facade = new StrategiesFacade(
             {
                 getPoolOverview: jest.fn().mockResolvedValue([pool(over)]),
+                // The facade's one chain read: epoch 1, its fee check.
+                [FEE_CHAIN]: {
+                    readChainNow: jest
+                        .fn()
+                        .mockResolvedValue({ epoch: 1, nowSeconds: 1 }),
+                    currentSchedule: jest.fn().mockResolvedValue({}),
+                },
             } as unknown as DataService,
             {
                 getCurrentEpoch: jest.fn().mockResolvedValue('1'),
@@ -1174,12 +1196,19 @@ describe('PortfolioFacade.getRequestStates()', () => {
         ];
         const userLending = {
             getCurrentEpoch: (): Promise<string> => Promise.resolve('42'),
-            getUserRequests: (): Promise<UserRequest[]> =>
-                Promise.resolve(requests),
+            [FEE_CHAIN]: {
+                getUserRequests: (): Promise<UserRequest[]> =>
+                    Promise.resolve(requests),
+            },
         } as unknown as UserLending;
 
         const facade = new PortfolioFacade(
-            {} as unknown as DataService,
+            {
+                [FEE_CHAIN]: {
+                    readChainNow: () =>
+                        Promise.resolve({ epoch: 42, nowSeconds: 1 }),
+                },
+            } as unknown as DataService,
             userLending,
             {} as unknown as Portfolio,
         );
@@ -1196,11 +1225,18 @@ describe('PortfolioFacade.getRequestStates()', () => {
     it('returns an empty list for a wallet with no history', async () => {
         const userLending = {
             getCurrentEpoch: (): Promise<string> => Promise.resolve('42'),
-            getUserRequests: (): Promise<UserRequest[]> => Promise.resolve([]),
+            [FEE_CHAIN]: {
+                getUserRequests: (): Promise<UserRequest[]> => Promise.resolve([]),
+            },
         } as unknown as UserLending;
 
         const facade = new PortfolioFacade(
-            {} as unknown as DataService,
+            {
+                [FEE_CHAIN]: {
+                    readChainNow: () =>
+                        Promise.resolve({ epoch: 42, nowSeconds: 1 }),
+                },
+            } as unknown as DataService,
             userLending,
             {} as unknown as Portfolio,
         );
@@ -1278,6 +1314,8 @@ function makeUserRequest(overrides: Partial<UserRequest> = {}): UserRequest {
         events: [],
         nftId: '',
         apy: '0',
+        performanceFeePercent: 10,
+        nextEpochPerformanceFeePercent: 10,
         fixedTermConfig: undefined,
         ...overrides,
     };

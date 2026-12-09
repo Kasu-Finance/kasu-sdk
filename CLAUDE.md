@@ -77,6 +77,7 @@ src/
 │   └── *.ts             # Contract type definitions
 ├── domain/              # Pure shared rules — numbers and codes, never copy
 │   ├── rates.ts         # EPOCHS_IN_YEAR, epoch↔APY, netEffectiveApy
+│   ├── performance-fee.ts # Per-pool / per-tranche fee for an epoch, pending change
 │   ├── tranches.ts      # Capacity, seniority, pool status, APY bounds
 │   ├── deposit-bounds.ts# Min/max deposit, cent snapping
 │   ├── pools.ts         # Visible-pool selection, best tranche, rate ceiling
@@ -353,6 +354,7 @@ they were duplicated across the applications, and the copies drifted.
 | Module                    | What it owns                                                                      |
 | ------------------------- | --------------------------------------------------------------------------------- |
 | `rates.ts`                | `EPOCHS_IN_YEAR`, `epochRateToApy`, `apyToEpochRate`, `netEffectiveApy`           |
+| `performance-fee.ts`      | `resolvePerformanceFee` (tranche override → pool override → global checkpoint → base; largest `startEpoch <= E`; a cleared override falls through; a set 0 is 0%; unknown base → `NaN`), `tranchePerformanceFee` (current + next), `pendingPerformanceFeeChange` (only when the two differ), `feePercentOf` (held now) / `offerFeePercentOf` (offered — next epoch; the tranche's own fee wins, a legacy scalar only when the field is absent), `isScheduleCurrentFor` (no grace), `isNextEpochFeeFresh` (+ `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`, `PERFORMANCE_FEE_MAX_CLOCK_SKEW_SECONDS`), `isCurrentEpochByClock` (+ `EPOCH_DURATION_SECONDS`, `PERFORMANCE_FEE_EPOCH_END_MARGIN_SECONDS`); `checkPerformanceFeeSchedule(…, nowSeconds, chainEpoch?)` — `nowSeconds` is chain time or a trusted server clock, `checkPerformanceFeeSchedule` / `performanceFeeScheduleForEpoch` (the epoch tag), `unknownPerformanceFeeSchedule(reason)` |
 | `tranches.ts`             | Capacity gate, seniority ranking, default pick, pool status, gross/net APY bounds |
 | `deposit-bounds.ts`       | Min/max deposit, the Min/Max shortcut values, cent snapping                       |
 | `pools.ts`                | Visible-pool selection and sort, best tranche, max net rate ceiling               |
@@ -424,7 +426,9 @@ other way.
 The subgraph's `epochInterestAmount` (`InterestApplied`) is ALREADY net of the
 performance fee, as is a fixed-term top-up, so the history's `netYield` is
 the computed figure; never take the fee off it again. There is deliberately
-no gross: the subgraph keeps only today's fee. A lock whose first snapshot is
+no gross (the fee charged per tranche and cleared epoch exists in the
+2026-11 subgraph versions, `LendingPoolTrancheEpochPerformanceFee`, but the
+history does not read it). A lock whose first snapshot is
 tagged after its start epoch reads its `initialTrancheShares` for the missing
 snapshot, in both paths. Missing-schema errors become `[]` only on Lite.
 
@@ -588,19 +592,120 @@ resolve has its own message, which the backend rebuilds and verifies.
 
 ### The `feePercent` units rule
 
-`DataService.getPerformanceFee()` and
-`StrategiesFacade.getPerformanceFeePercent()` return a **percentage in 0..100**
-— `10` means ten percent. It is NOT a `0.10` fraction. Feed it to
-`netEffectiveApy` as-is. Treating it as a fraction computes `r · (1 − 10)` and
-yields a nonsense negative rate that still renders as a plausible-looking
-percentage, which is why every such parameter is named `feePercent` and why
-values outside 0..100 return `NaN`.
+Every fee in the SDK is a **percentage in 0..100** — `10` means ten percent.
+It is NOT a `0.10` fraction. Feed it to `netEffectiveApy` as-is. Treating it
+as a fraction computes `r · (1 − 10)` and yields a nonsense negative rate that
+still renders as a plausible-looking percentage, which is why every such
+parameter is named `feePercent` and why values outside 0..100 return `NaN`.
 
 Rate helpers FAIL CLOSED: `netEffectiveApy` returns `NaN`, and
 `netTrancheApyBounds` / `maxNetRateCeiling` return `null`, rather than a wrong
 number. A caller that has not loaded the fee must render its "no rate" state —
 never substitute `0`, which overstates what a lender earns with nothing on
 screen saying so.
+
+### The fee is per tranche (2.20.0)
+
+Since the 2026-11 contract upgrade the fee can differ per pool and per
+tranche, and each change starts at an epoch (`current + 1` when set). The
+subgraph (kasu-base v1.0.15, kasu-xdc v1.0.2, kasu-xdc-usdc v1.0.2) indexes
+the checkpoints; its README section "Performance fees per tranche" is the
+contract this follows.
+
+- **Held now → `performanceFeePercent`; offered → `nextEpochPerformanceFeePercent`.**
+  Interest on a balance already lent (weekly interest, weekly protocol fees,
+  portfolio) uses the current epoch's fee. A forward figure (`netTrancheApyBounds`,
+  `maxNetRateCeiling`, `pickHighestYieldTranche`, the one-year locking
+  projection) uses the next epoch's: a deposit made now earns from there,
+  and every change starts there. A late clearing charges the fee
+  of the epoch it clears, so a weekly projection can be one epoch's fee off
+  right after a change.
+- `DataService.getPerformanceFeeSchedule()` (`services/DataService/performance-fees.ts`)
+  reads `_meta.block` (→ `asOfBlock` / `asOfTimestamp`),
+  `systemVariables.basePerformanceFee(Known)` and every checkpoint at TOP
+  LEVEL by `scope` (never through the derived lists, which miss checkpoints
+  whose address was not indexed when written), paging by id until a short
+  page. It REJECTS on a failed read — no fallback to the old global
+  `performanceFee`.
+- **Reads that carry the fee only as a field never fail on it.**
+  `getCurrentPerformanceFeeSchedule(currentEpoch)` reads the schedule and
+  `SystemVariables.epochStartTimestamp(currentEpoch)` (memoised per epoch per
+  instance; a failure is retried next call) together, then
+  `checkPerformanceFeeSchedule`:
+  - **current-epoch fees** are final once the subgraph has indexed up to the
+    epoch start — `asOfTimestamp ≥ start(E)`, NO grace (a change in a block
+    before start(E) is exactly the set that applies to E). Else unknown
+    (`stale`).
+  - **next-epoch fees** are never final: "as of `asOfTimestamp`", `NaN` when
+    the schedule was more than `PERFORMANCE_FEE_NEXT_EPOCH_MAX_AGE_SECONDS`
+    (3600) old at read time by chain time (or more than 30 s in the future
+    of it). Judged ONCE, at read time: a
+    result an app holds or caches must be re-read within that window and on
+    every epoch change — the SDK cannot age a value already handed out.
+  - `tranchePerformanceFee` gives fees only from a schedule tagged for that
+    epoch (a raw one → both `NaN`, `unchecked`) and a next-epoch fee only
+    when `nextEpochFeeFresh === true`. `resolvePerformanceFee` is the raw
+    lookup with no checks; `DataService.resolveTranchePerformanceFeeRaw` uses it
+    (any epoch, history included) — for the fee in force now use
+    `kasu.strategies.getTranchePerformanceFee`.
+  - **the chain decides, at read time** — no clock of our own.
+    `readChainNow` (internal, `DataService[FEE_CHAIN]`) reads `SystemVariables.currentEpochNumber()`
+    and `getBlock('latest').timestamp` in parallel (XDC has no Multicall3),
+    each with a 10 s timeout (`withTimeout`), and never rejects (`NaN`
+    parts). Then: the caller's epoch ≠ the chain's → `not-current-epoch`
+    (kasu-ui passes `'0'` to `getUserRequests`: data returned, fees `NaN`);
+    chain unread → `clock-unavailable`; belt `start − 300 ≤ now < start +
+    604 800 − 30` (`isCurrentEpochByClock`, the end fails closed);
+    `asOfTimestamp > now + 30` (the RPC lags the subgraph) →
+    `clock-unavailable`; next-epoch fee `−30 ≤ now − asOf ≤ 3600`. The
+    earlier anchored clock (`ChainClock`) was removed: `performance.now()`
+    pauses while a device sleeps, a refresh that never settles kept an
+    anchor for ever, and a hanging first read hung every fee read.
+    Freshness trusts the RPC's latest block: a stalled RPC together with a
+    stalled subgraph cannot be detected. Facades that need the current
+    epoch take it from the same read (`facade/chain-epoch.ts`,
+    `currentEpochAndChain`) and pass it on through the INTERNAL symbol
+    `FEE_CHAIN` (`services/fee-chain-internal.ts`, not exported from the
+    root) — one round trip per read. A `ChainNow` is never accepted on a
+    public signature, so a held one cannot be replayed into a later read.
+  - The whole subgraph schedule read is bounded by 20 s
+    (`PERFORMANCE_FEE_SUBGRAPH_TIMEOUT_MS`): checked reads give `unreadable`,
+    raw reads reject. `prepublishOnly` deletes `dist` first — `tsc --build`
+    never removes the output of a deleted source, and a stale
+    `dist/services/chain-clock.js` once reached a pack.
+  - `asOfTimestamp` is `_meta.block.timestamp`, or `provider.getBlock(
+    _meta.block.number).timestamp` when the subgraph reports `null` (seen on
+    syncing Goldsky versions); every page is pinned to `_meta.block.number`.
+  - any failed read → unknown (`unreadable`), one warning.
+  The result is tagged `checkedForEpoch`; `getPoolOverview`,
+  `getPortfolioSummary` and `calculateWeeklyProtocolFees` treat a schedule
+  whose tag is missing or another epoch as unknown (`unchecked`), so a raw
+  `getPerformanceFeeSchedule()` result passed in never yields unchecked
+  fees. `getPositions` reads it ONCE, in parallel with the pools, and passes
+  the pending read down. `getPerformanceFeeSchedule` and
+  `DataService.resolveTranchePerformanceFeeRaw` reject; the facade's
+  `getTranchePerformanceFee` (`getCheckedPerformanceFeeSchedule`) rejects
+  when unreadable and returns `unknownReason` with any `NaN`.
+- `domain/performance-fee.ts` resolves a fee: tranche override → pool override
+  → global → base, each the entry with the largest `startEpoch <= E`; a cleared
+  override (`isFeeSet = false`) falls through; a set 0 is a real 0%; an
+  unknown base that is needed is `NaN`. A change is pending only when the fee
+  for `current + 1` differs from the fee for `current`.
+- Every tranche the SDK hands out carries `performanceFeePercent` and
+  `nextEpochPerformanceFeePercent`: `TrancheData` (`getPoolOverview`, and so
+  `PortfolioTranche` and `StrategyTranche`), `PoolTranche`, `UserRequest`
+  (+ `performanceFeePercent` on each event). A fixed-term config or lock uses
+  its PARENT tranche's fee.
+- **Fail closed across JSON.** A `NaN` fee is `null` after JSON (apps cache
+  pool overviews). `feePercentOf` / `offerFeePercentOf` / `weeklyInterest`
+  take the deprecated scalar ONLY when the field is ABSENT (`undefined`); a
+  `null`, non-finite or out-of-range fee is unknown.
+- `Portfolio.calculateWeeklyProtocolFees` charges each tranche's interest at
+  that tranche's CURRENT fee; `Locking.calculateUserLockProjectedProtocolFeeRewards`
+  (a forward year for a new lock) at its NEXT-epoch fee.
+- `DataService.getPerformanceFee()` / `StrategiesFacade.getPerformanceFeePercent()`
+  are DEPRECATED: the subgraph's `SystemVariables.performanceFee` is the latest
+  global fee SET — it can be pending and it ignores overrides.
 
 ### The tranche rename is display-only
 
