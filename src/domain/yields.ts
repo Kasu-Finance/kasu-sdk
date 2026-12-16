@@ -91,8 +91,8 @@ export interface EpochAccrual {
     accruesFrom: number;
     /**
      * Unix SECONDS at which the pool's last cleared epoch ENDS
-     * (`epochEndTimestamp(initialEpochStart, lastClearedEpoch)`). The accrual
-     * holds from `accruesFrom + 604 800` until `epochEnd + 604 800`.
+     * (`epochEndTimestamp(initialEpochStart, lastClearedEpoch)`). One epoch
+     * accrues between `accruesFrom` and `epochEnd + 604 800`.
      */
     epochEnd: number;
 }
@@ -214,8 +214,9 @@ export function dailyInterest(weekly: number | null): number | null {
  * nothing.
  *
  * @deprecated Use {@link accruedInterestSince} with {@link epochAccrual}:
- * identical while clearings run on time, and it keeps accruing, up to four
- * epochs, when they run late. Kept, behaviour-identical, for existing
+ * it spreads the epoch up to the next clearing's deadline, so it does not
+ * stand still before a clearing, and it keeps accruing, up to four epochs,
+ * when clearings run late. Kept, behaviour-identical, for existing
  * callers.
  */
 export function accruedInterest(
@@ -328,21 +329,31 @@ export function epochAccrual(input: {
 /**
  * Interest accrued and not yet credited — the moving part of lifetime
  * interest (lifetime = settled on chain + this). Per term, with
- * `W` = 604 800 s:
+ * `W` = 604 800 s, `E` = `epochEnd + W` (the end of the next epoch, the
+ * deadline of the next on-time clearing) and `P` = `E − accruesFrom`:
  *
  * ```
- * accrued = min( weekly × ( min(max(now − accruesFrom, 0), W)
- *                         + max(now − (epochEnd + W), 0) ) / W,
+ * accrued = min( weekly × ( min(max(now − accruesFrom, 0), P) / P
+ *                         + max(now − E, 0) / W ),
  *                MAX_ACCRUAL_EPOCHS × weekly )
  * ```
  *
  * Read along the clock, for one pool:
- * 1. from `accruesFrom`, one epoch of interest accrues linearly;
- * 2. it then HOLDS from `accruesFrom + W` until `epochEnd + W`, the end of
- *    the next epoch — at most 48 h after an on-time clearing (its clearing
- *    window), no time at all after a late one (`accruesFrom == epochEnd`);
- * 3. then it resumes, up to {@link MAX_ACCRUAL_EPOCHS} (4) epochs of
- *    `weekly` in all, and stops there.
+ * 1. from `accruesFrom` to `E`, ONE epoch of interest accrues linearly. `P`
+ *    is seven days after a late clearing (`accruesFrom == epochEnd`) and up
+ *    to nine after an on-time one, which starts up to 48 h before its epoch
+ *    ends;
+ * 2. past `E` the next clearing is late, and it accrues one `weekly` per
+ *    `W`, up to {@link MAX_ACCRUAL_EPOCHS} (4) epochs of `weekly` in all,
+ *    and stops there.
+ *
+ * **Why one epoch is spread over `P`, not over seven days.** The next
+ * clearing credits exactly one epoch, whenever in its window it runs. Over
+ * seven days, the figure reached that epoch up to 48 h before the window
+ * closed and then stood still until the clearing, which looked broken. Spread over `P` it moves at every instant until the
+ * cap. The price: between an on-time clearing and `E` it moves at `W / P` of
+ * the `dailyInterest` pace, at worst 7/9 of it, and the clearing makes up
+ * the rest.
  *
  * **Why it keeps accruing past one epoch.** Clearing must run once per
  * epoch for each pool, in order (`ClearingCoordinator.doClearing` reverts
@@ -358,18 +369,12 @@ export function epochAccrual(input: {
  * epochs the figure would show interest that may never be credited. Four
  * covers any ordinary late clearing.
  *
- * **Why the hold.** Without it an on-time anchor accrues past one epoch
- * while the next on-time clearing — which credits exactly one — is still to
- * come, and the total steps DOWN when it lands. With it, at a constant
- * balance, `settled + accrued` never steps down at a clearing (`t` = the
- * NEW clearing's start, `E` = the end of the epoch it clears):
- * - on time after on time: identical to the deprecated `accruedInterest`
- *   at every instant. With `gap` = `t` − the previous clearing's start, it
- *   steps UP by `weekly × (W − gap) / W` when `gap < W` (at most 2/7 of one
- *   weekly, as before), and not at all when `gap ≥ W`;
- * - late after on time, and late after late: exactly continuous;
- * - on time after late: steps UP by `weekly × (E − t) / W`, at most 2/7 of
- *   one weekly.
+ * **At a clearing**, at a constant balance, `settled + accrued` never steps
+ * down (`t` = the NEW clearing's start, `E` = the end of the epoch it
+ * clears, `P` = the previous term's):
+ * - on time: steps UP by `weekly × (E − t) / P`, at most 2/7 of one weekly,
+ *   because `E − t` is at most 48 h and `P` at least seven days;
+ * - late: exactly continuous.
  * A deposit or top-up accepted at an on-time clearing starts at 0, so it
  * never dips the total either.
  *
@@ -385,7 +390,7 @@ export function epochAccrual(input: {
  * contributes nothing — when `weeklyInterest` is not finite or is negative,
  * when `accruesFrom` or `epochEnd` is not finite, when `accruesFrom >
  * epochEnd` (inconsistent: the anchor is never after the epoch end), or when
- * an elapsed time overflows. A non-finite `nowSeconds` accrues nothing.
+ * an elapsed time or `P` is not a usable number. A non-finite `nowSeconds` accrues nothing.
  *
  * **Per pool, because pools clear independently.** One shared anchor accrues
  * a stale pool's share from a close it never had.
@@ -412,17 +417,23 @@ export function accruedInterestSince(
         }
         if (accruesFrom > epochEnd) continue;
         const sinceAnchor = nowSeconds - accruesFrom;
-        const sinceHoldEnd = nowSeconds - (epochEnd + SECONDS_PER_WEEK);
-        if (!Number.isFinite(sinceAnchor) || !Number.isFinite(sinceHoldEnd)) {
+        const nextEpochEnd = epochEnd + SECONDS_PER_WEEK;
+        const sinceNextEpochEnd = nowSeconds - nextEpochEnd;
+        // At least one week for real timestamps; 0 only where floats are too
+        // coarse to hold a week, which would divide by zero.
+        const period = nextEpochEnd - accruesFrom;
+        if (
+            !Number.isFinite(sinceAnchor) ||
+            !Number.isFinite(sinceNextEpochEnd) ||
+            !Number.isFinite(period) ||
+            period <= 0
+        ) {
             continue;
         }
-        const elapsed =
-            Math.min(Math.max(sinceAnchor, 0), SECONDS_PER_WEEK) +
-            Math.max(sinceHoldEnd, 0);
-        accrued += Math.min(
-            (weekly * elapsed) / SECONDS_PER_WEEK,
-            MAX_ACCRUAL_EPOCHS * weekly,
-        );
+        const epochs =
+            Math.min(Math.max(sinceAnchor, 0), period) / period +
+            Math.max(sinceNextEpochEnd, 0) / SECONDS_PER_WEEK;
+        accrued += Math.min(weekly * epochs, MAX_ACCRUAL_EPOCHS * weekly);
     }
     return accrued;
 }
