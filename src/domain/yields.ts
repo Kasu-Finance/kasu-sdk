@@ -350,10 +350,10 @@ export function epochAccrual(input: {
  * **Why one epoch is spread over `P`, not over seven days.** The next
  * clearing credits exactly one epoch, whenever in its window it runs. Over
  * seven days, the figure reached that epoch up to 48 h before the window
- * closed and then stood still until the clearing, which looked broken. Spread over `P` it moves at every instant until the
- * cap. The price: between an on-time clearing and `E` it moves at `W / P` of
- * the `dailyInterest` pace, at worst 7/9 of it, and the clearing makes up
- * the rest.
+ * closed and then stood still until the clearing, which looked broken.
+ * Spread over `P` it moves at every instant until the cap. The price: between
+ * an on-time clearing and `E` it moves at `W / P` of the `dailyInterest`
+ * pace, at worst 7/9 of it, and the clearing makes up the rest.
  *
  * **Why it keeps accruing past one epoch.** Clearing must run once per
  * epoch for each pool, in order (`ClearingCoordinator.doClearing` reverts
