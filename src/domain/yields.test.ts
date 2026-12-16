@@ -769,7 +769,7 @@ describe('accruedInterestSince', () => {
 
     it('is 4/3 of an epoch at 7 Nov 14:00 UTC after the on-time epoch-124 clearing', () => {
         // 2026-11-07 14:00 UTC; epoch 125's clearing never ran. One epoch from
-        // Wed 28 Oct 03:53, held until Thu 5 Nov 06:00, then 56 h more.
+        // Wed 28 Oct 03:53 to Thu 5 Nov 06:00, then 56 h more.
         const now = 1_794_060_000;
         expect(acc(term(124, E124_CLEARING_START), now)).toBeCloseTo(
             (WEEKLY * 4) / 3,
@@ -857,20 +857,59 @@ describe('accruedInterestSince', () => {
         expect(capped(END_124 + 10 * DAY + 1)).toBe(WEEKLY);
     });
 
-    it('holds after an on-time anchor until the next epoch ends — at most 48 h', () => {
-        const t = term(124, E124_CLEARING_START);
-        const holdStart = E124_CLEARING_START + W;
-        const holdEnd = END_124 + W;
-        expect(holdEnd - holdStart).toBe(END_124 - E124_CLEARING_START);
-        expect(holdEnd - holdStart).toBeLessThanOrEqual(HOURS_48);
-        expect(acc(t, holdStart - 1)).toBeLessThan(WEEKLY);
-        expect(acc(t, holdStart)).toBe(WEEKLY);
-        expect(acc(t, holdStart + DAY)).toBe(WEEKLY);
-        expect(acc(t, holdEnd)).toBe(WEEKLY);
-        expect(acc(t, holdEnd + 1)).toBeGreaterThan(WEEKLY);
+    it('never stands still before the next clearing', () => {
+        // Base, epoch 130: cleared early in its window, Tue 8 Dec 07:16 UTC.
+        // Seven days later the figure used to stop until Thu 17 Dec 06:00.
+        const start = 1_796_714_160;
+        const t = term(130, start);
+        const deadline = end(131);
+        expect(deadline - start).toBe(
+            W + (end(130) - start), // 8 days 22 h 44 min
+        );
+        // The old figure stood still over this hour; this one moves.
+        const reported = 1_797_405_524;
+        const old = (now: number): number =>
+            accruedInterest(
+                [{ weeklyInterest: WEEKLY, clearingTimestamp: start }],
+                now,
+            );
+        expect(old(reported + 3600) - old(reported)).toBe(0);
+        expect(acc(t, reported + 3600) - acc(t, reported)).toBeCloseTo(
+            (WEEKLY * 3600) / (deadline - start),
+            10,
+        );
+        // One full epoch exactly at the deadline, then the late pace.
+        expect(acc(t, deadline - 1)).toBeLessThan(WEEKLY);
+        expect(acc(t, deadline)).toBe(WEEKLY);
+        expect(acc(t, deadline + DAY)).toBeCloseTo(WEEKLY + WEEKLY / 7, 10);
     });
 
-    it('never holds after a late anchor', () => {
+    it('property: rises over every minute until the cap, at 7/9 of the daily pace or more', () => {
+        fc.assert(
+            fc.property(
+                weeklyArb,
+                epochArb,
+                // Negative: started that long BEFORE its epoch end.
+                fc.integer({ min: -HOURS_48, max: 4 * W }),
+                fc.double({ min: 0, max: 1, noNaN: true }),
+                (weekly, n, offset, f) => {
+                    const t = term(n, end(n) + offset, weekly);
+                    // The cap is reached four epochs after the epoch end.
+                    const capAt = end(n) + MAX_ACCRUAL_EPOCHS * W;
+                    const now =
+                        t.accruesFrom + f * (capAt - 60 - t.accruesFrom);
+                    const perMinute = acc(t, now + 60) - acc(t, now);
+                    const daily = (weekly * 60) / W;
+                    expect(perMinute).toBeGreaterThanOrEqual(
+                        daily * (7 / 9) * (1 - 1e-6),
+                    );
+                    expect(perMinute).toBeLessThanOrEqual(daily * (1 + 1e-6));
+                },
+            ),
+        );
+    });
+
+    it('accrues at the full weekly pace after a late anchor', () => {
         const t = term(124, END_124 + DAY);
         expect(t.accruesFrom).toBe(t.epochEnd);
         const at = END_124 + W;
@@ -899,7 +938,8 @@ describe('accruedInterestSince', () => {
             END_124,
         ]) {
             expect(acc(t, now)).toBeCloseTo(
-                (weeklyNew * (now - E124_CLEARING_START)) / W,
+                (weeklyNew * (now - E124_CLEARING_START)) /
+                    (END_124 + W - E124_CLEARING_START),
                 10,
             );
             expect(acc(t, now)).toBeGreaterThan(0);
@@ -918,7 +958,8 @@ describe('accruedInterestSince', () => {
                 term(124, E124_CLEARING_START, 3 * WEEKLY),
                 E124_CLEARING_START,
             );
-        expect(before).toBe(BASE + WEEKLY);
+        expect(before).toBeLessThan(BASE + WEEKLY);
+        expect(before).toBeGreaterThan(BASE + (WEEKLY * 5) / 7);
         expect(after).toBe(BASE + WEEKLY);
     });
 
@@ -951,6 +992,22 @@ describe('accruedInterestSince', () => {
                 END_124 + DAY,
             ),
         ).toBeCloseTo(20, 10);
+    });
+
+    it('skips a term whose timestamps are too coarse to hold a week', () => {
+        // 1e300 + W === 1e300, so the period is 0 and 0 / 0 would be NaN.
+        expect(
+            accruedInterestSince(
+                [
+                    {
+                        weeklyInterest: WEEKLY,
+                        accruesFrom: 1e300,
+                        epochEnd: 1e300,
+                    },
+                ],
+                1e300,
+            ),
+        ).toBe(0);
     });
 
     it('accrues nothing at a non-finite now, or with no terms', () => {
@@ -1001,56 +1058,29 @@ describe('accruedInterestSince', () => {
         );
     });
 
-    it('property: on time after on time is the deprecated function, at every instant', () => {
+    it('property: before the next clearing deadline it is never above the deprecated figure', () => {
         fc.assert(
             fc.property(
                 weeklyArb,
-                settledArb,
                 epochArb,
                 inWindowArb,
-                inWindowArb,
-                fc.array(fc.double({ min: 0, max: 1, noNaN: true }), {
-                    minLength: 1,
-                    maxLength: 12,
-                }),
-                (weekly, settled, n, delta1, delta2, fractions) => {
-                    // Epoch n clears δ1 before its end, epoch n+1 δ2 before
-                    // its end: 120–216 h apart.
-                    const t1 = end(n) - delta1;
-                    const t2 = end(n + 1) - delta2;
-                    const gap = t2 - t1;
-                    expect(gap).toBeGreaterThan(120 * 3600);
-                    expect(gap).toBeLessThan(216 * 3600);
-                    // Up to the end of epoch n+2, by which the next clearing
-                    // must have run.
-                    const until = end(n + 1) + W;
-                    for (const f of fractions) {
-                        const now = Math.min(t1 + f * (until - t1), until - 1);
-                        const [base, anchor, epoch] =
-                            now < t2
-                                ? [settled, t1, n]
-                                : [settled + weekly, t2, n + 1];
-                        const ours =
-                            base + acc(term(epoch, anchor, weekly), now);
-                        const old =
-                            base +
-                            accruedInterest(
-                                [
-                                    {
-                                        weeklyInterest: weekly,
-                                        clearingTimestamp: anchor,
-                                    },
-                                ],
-                                now,
-                            );
-                        expectClose(ours, old);
-                    }
+                fc.double({ min: 0, max: 1, noNaN: true }),
+                (weekly, n, delta, f) => {
+                    const start = end(n) - delta;
+                    const now = start + f * (end(n + 1) - start);
+                    const old = accruedInterest(
+                        [{ weeklyInterest: weekly, clearingTimestamp: start }],
+                        now,
+                    );
+                    expect(acc(term(n, start, weekly), now)).toBeLessThanOrEqual(
+                        old + tol(old),
+                    );
                 },
             ),
         );
     });
 
-    it('property: on time after on time steps up by weekly × (W − gap) / W when gap < W, else not at all', () => {
+    it('property: on time after on time steps up by weekly × (E − t) / P ≤ 2/7 weekly', () => {
         fc.assert(
             fc.property(
                 weeklyArb,
@@ -1062,9 +1092,8 @@ describe('accruedInterestSince', () => {
                     const t2 = end(n + 1) - delta2;
                     const before = acc(term(n, t1, weekly), t2);
                     const after = weekly + acc(term(n + 1, t2, weekly), t2);
-                    const gap = t2 - t1;
                     const step = after - before;
-                    const expected = (weekly * Math.max(W - gap, 0)) / W;
+                    const expected = (weekly * delta2) / (end(n + 1) - t1);
                     expect(Math.abs(step - expected)).toBeLessThanOrEqual(
                         tol(after),
                     );
@@ -1092,7 +1121,7 @@ describe('accruedInterestSince', () => {
                     const catchUpAt = end(n + 1) + lateness;
                     const late = term(n + 1, catchUpAt, weekly);
                     for (const now of [catchUpAt, catchUpAt + afterwards]) {
-                        // Before: a full epoch (the hold), then now − E(n+1).
+                        // Before: a full epoch at E(n+1), then now − E(n+1).
                         // After: one epoch settled, then now − E(n+1).
                         const before = settled + acc(onTime, now);
                         const after = settled + weekly + acc(late, now);

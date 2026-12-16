@@ -3,6 +3,29 @@
 All notable changes to `@kasufinance/kasu-sdk`. Versions follow semantic
 versioning; earlier releases are described in their commit messages.
 
+## 2.21.0
+
+### Changed
+
+- **`accruedInterestSince` no longer stands still before a clearing.** One
+  epoch of interest is now spread from `accruesFrom` to `epochEnd + W`, the
+  deadline of the next on-time clearing (7 to 9 days), where it used to accrue
+  over seven days and then hold for up to 48 h. With `P = epochEnd + W −
+  accruesFrom`, each term is `weekly × (min(max(now − accruesFrom, 0), P) / P
+  + max(now − (epochEnd + W), 0) / W)`, capped at `MAX_ACCRUAL_EPOCHS ×
+  weekly` as before.
+  - Between an on-time clearing and that deadline the figure moves at `W / P`
+    of the `dailyInterest` pace, at worst 7/9 of it.
+  - An on-time clearing steps the total up by the part of the epoch not yet
+    shown, at most 2/7 of one weekly figure. Clearings seven days or more
+    apart used to cause no step; now they do.
+  - A late clearing leaves the total continuous (at the cap it steps up by at
+    most one weekly figure, as before). It never steps down.
+  - After a late clearing, past the deadline and at the cap, nothing changes.
+  - No signature or type changed. An app that upgrades between an on-time
+    clearing and the deadline shows a slightly lower figure than before the
+    upgrade (by at most 2/9 of one weekly figure), until the next clearing.
+
 ## 2.20.0
 
 **Two source-level breaks, despite the minor version.**
