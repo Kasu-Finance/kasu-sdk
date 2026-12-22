@@ -68,6 +68,7 @@ describe('auThresholdFor', () => {
         expect(AU_MIN_CUMULATIVE_BY_STABLE).toEqual({
             USDC: 360_000,
             AUDD: 500_000,
+            EURC: 335_000,
         });
     });
 });

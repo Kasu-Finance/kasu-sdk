@@ -1,4 +1,4 @@
-import { ChainConfigEntry } from './types';
+import { ChainConfigEntry, SupportedChain } from './types';
 
 /**
  * Browser-viable XDC RPCs only. `rpc.xdc.org` / `erpc.xdc.org` answer OPTIONS
@@ -47,7 +47,7 @@ const BASE_HISTORY_RPC_URLS: string[] = [
  * const base = CHAIN_CONFIGS.base;
  * ```
  */
-export const CHAIN_CONFIGS: Record<'base' | 'xdc' | 'xdc-usdc' | 'plume', ChainConfigEntry> = {
+export const CHAIN_CONFIGS: Record<SupportedChain, ChainConfigEntry> = {
     base: {
         chainId: 8453,
         name: 'Base Mainnet',
@@ -84,6 +84,49 @@ export const CHAIN_CONFIGS: Record<'base' | 'xdc' | 'xdc-usdc' | 'plume', ChainC
             name: 'USD Coin',
             decimals: 6,
             currencyCode: 'USD',
+        },
+        rpcUrls: [
+            'https://base-rpc.publicnode.com',
+            'https://mainnet.base.org',
+        ],
+        historyRpcUrls: BASE_HISTORY_RPC_URLS,
+        blockExplorerUrl: 'https://basescan.org',
+    },
+
+    // A second deployment on Base, lending EURC: same chain id as `base`, its
+    // own contracts, subgraph and pools. Never key anything on the chain id.
+    'base-eurc': {
+        chainId: 8453,
+        name: 'Base Mainnet (EURC)',
+        isLiteDeployment: true,
+        contracts: {
+            // No KSUToken on Lite deployments
+            IKSULocking: '0xCc83fFD9bF7E0151495a05a7dB31075194333373',
+            // This stack has no lock bonus contract; only a Full deployment
+            // reads this address.
+            IKSULockBonus: '',
+            LendingPoolManager: '0xC82da05925F9a860224aa1B86feA3798DE4eC33c',
+            UserManager: '0x097442eB446759d54eDb5d01a4cdd5988A233c8B',
+            KasuAllowList: '0xf1002BC2e64d8A4914b7c4cB279C330aC996c46B',
+            SystemVariables: '0xf9351619a6127eA0Ee5F04B8065B770c001571ED',
+            KsuPrice: '0xDd5c0B636175Ad8d3131B023CB0BBDC9035B60fd',
+            UserLoyaltyRewards: '0xA692A9470fda24ff3C9FD36656854E9258Bf8842',
+            ClearingCoordinator: '0xcB66bD3b892975021189c5400a2676682407fCE2',
+            // No KasuNFTs on Lite deployments
+            ExternalTVL: '0xeC234CC14786579cfF5BD6F25AA225cb0dc44D3b',
+        },
+        subgraphUrl:
+            'https://api.goldsky.com/api/public/project_cmgzlpxm300765np2a19421om/subgraphs/kasu-base-eurc/prod/gn',
+        directusUrl: 'https://kasu-finance.directus.app/',
+        unusedPoolIds: [],
+        // EURC pool -> Base USDC pool, filled in once the pools exist.
+        poolMetadataMapping: undefined,
+        stableAsset: {
+            address: '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42',
+            symbol: 'EURC',
+            name: 'EURC',
+            decimals: 6,
+            currencyCode: 'EUR',
         },
         rpcUrls: [
             'https://base-rpc.publicnode.com',

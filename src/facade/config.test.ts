@@ -78,12 +78,36 @@ describe('CHAIN_CONFIGS — stable asset', () => {
         expect(CHAIN_CONFIGS.xdc.stableAsset.currencyCode).toBe('AUD');
         expect(CHAIN_CONFIGS['xdc-usdc'].stableAsset.symbol).toBe('USDC');
         expect(CHAIN_CONFIGS.plume.stableAsset.symbol).toBe('pUSD');
+        expect(CHAIN_CONFIGS['base-eurc'].stableAsset).toEqual({
+            address: '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42',
+            symbol: 'EURC',
+            name: 'EURC',
+            decimals: 6,
+            currencyCode: 'EUR',
+        });
+    });
+
+    it('shares no contract, subgraph or asset between the two Base deployments', () => {
+        const usdc = CHAIN_CONFIGS.base;
+        const eurc = CHAIN_CONFIGS['base-eurc'];
+        expect(eurc.chainId).toBe(usdc.chainId);
+        expect(eurc.isLiteDeployment).toBe(true);
+        expect(eurc.subgraphUrl).not.toBe(usdc.subgraphUrl);
+        expect(eurc.stableAsset.address).not.toBe(usdc.stableAsset.address);
+        const lower = (contracts: object): string[] =>
+            Object.values(contracts)
+                .filter((address): address is string => Boolean(address))
+                .map((address) => address.toLowerCase());
+        const eurcContracts = lower(eurc.contracts);
+        expect(new Set(eurcContracts).size).toBe(eurcContracts.length);
+        const usdcContracts = new Set(lower(usdc.contracts));
+        expect(eurcContracts.filter((a) => usdcContracts.has(a))).toEqual([]);
     });
 });
 
 describe('CHAIN_CONFIGS — rpcUrls', () => {
     it('gives every live deployment at least one default endpoint', () => {
-        for (const chain of ['base', 'xdc', 'xdc-usdc'] as const) {
+        for (const chain of ['base', 'base-eurc', 'xdc', 'xdc-usdc'] as const) {
             expect(CHAIN_CONFIGS[chain].rpcUrls.length).toBeGreaterThan(0);
             expect(CHAIN_CONFIGS[chain].retired).toBeUndefined();
         }

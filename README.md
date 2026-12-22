@@ -93,6 +93,7 @@ separate deployment, not a second vault.
 | Chain key  | Network            | Chain ID | Type | Stable asset | Subgraph               | Status                        |
 | ---------- | ------------------ | -------- | ---- | ------------ | ---------------------- | ----------------------------- |
 | `base`     | Base Mainnet       | 8453     | Full | USDC         | `kasu-base/prod`       | Production                    |
+| `base-eurc` | Base Mainnet (EURC) | 8453    | Lite | EURC         | `kasu-base-eurc/prod`  | Deployed, no pools yet        |
 | `xdc`      | XDC Mainnet        | 50       | Lite | AUDD         | `kasu-xdc/prod`        | Production                    |
 | `xdc-usdc` | XDC Mainnet (USDC) | 50       | Lite | USDC         | `kasu-xdc-usdc/prod`   | Production, separate stack    |
 | `plume`    | Plume Mainnet      | 98866    | Lite | pUSD         | legacy project         | Retired — frozen history only |

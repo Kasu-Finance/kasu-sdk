@@ -16,7 +16,12 @@ import {
 // Chain & SDK Configuration
 // ---------------------------------------------------------------------------
 
-export type SupportedChain = 'base' | 'xdc' | 'xdc-usdc' | 'plume';
+export type SupportedChain =
+    | 'base'
+    | 'base-eurc'
+    | 'xdc'
+    | 'xdc-usdc'
+    | 'plume';
 
 /**
  * The single stable token a deployment lends in. There is exactly ONE per
