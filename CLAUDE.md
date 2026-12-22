@@ -143,6 +143,7 @@ src/
 | Chain key  | Network            | Chain ID | Type | Stable asset | Status                                     | Subgraph               |
 | ---------- | ------------------ | -------- | ---- | ------------ | ------------------------------------------ | ---------------------- |
 | `base`     | Base Mainnet       | 8453     | Full | USDC         | Production                                 | `kasu-base/prod`       |
+| `base-eurc` | Base Mainnet (EURC) | 8453    | Lite | EURC         | Deployed, no pools yet (separate stack, same chain id) | `kasu-base-eurc/prod` |
 | `xdc`      | XDC Mainnet (AUDD) | 50       | Lite | AUDD         | Production                                 | `kasu-xdc/prod`        |
 | `xdc-usdc` | XDC Mainnet (USDC) | 50       | Lite | USDC         | Production (separate stack, same chain id) | `kasu-xdc-usdc/prod`   |
 | `plume`    | Plume Mainnet      | 98866    | Lite | pUSD         | Retired — drained; frozen history only     | legacy Goldsky project |

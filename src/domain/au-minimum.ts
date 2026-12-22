@@ -55,6 +55,9 @@ export function isAustralianKyc(country: Maybe<string>): boolean {
 export const AU_MIN_CUMULATIVE_BY_STABLE: Readonly<Record<string, number>> = {
     USDC: 360_000,
     AUDD: 500_000,
+    // Set to at least the dollar value of the USDC minimum (owner 2026-12-09);
+    // re-set when EUR/USD moves by more than about 5%.
+    EURC: 335_000,
 };
 
 /**

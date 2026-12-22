@@ -170,6 +170,7 @@ describe('resolveStrategyDeployments — shapes the built-in mapping lacks', () 
                 [ON_XDC.toUpperCase().replace('0X', '0x')]: CANONICAL,
             },
         },
+        'base-eurc': {},
         'xdc-usdc': {
             poolMetadataMapping: {
                 [ON_XDC_USDC]: CANONICAL.toUpperCase().replace('0X', '0x'),

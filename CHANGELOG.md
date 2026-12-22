@@ -3,6 +3,17 @@
 All notable changes to `@kasufinance/kasu-sdk`. Versions follow semantic
 versioning; earlier releases are described in their commit messages.
 
+## 2.22.0
+
+### Added
+
+- **`base-eurc`**: the EURC deployment on Base (Lite, currency `EUR`). It shares
+  chain id 8453 with `base`, so a chain id no longer names one deployment:
+  key caches and lookups on the chain key. It has no pools yet, and its
+  `poolMetadataMapping` is filled in when they exist.
+- `AU_MIN_CUMULATIVE_BY_STABLE` lists EURC (335,000). It was unlisted, which
+  means unrestricted.
+
 ## 2.21.0
 
 ### Changed
